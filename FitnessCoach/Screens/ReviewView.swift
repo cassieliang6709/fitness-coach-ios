@@ -6,7 +6,6 @@ import SwiftUI
 /// unfinished rather than getting a green tick.
 struct ReviewView: View {
     @Environment(WorkoutSession.self) private var session
-    @Environment(PathProgress.self) private var pathProgress
     @Binding var path: [Route]
 
     private var title: String {
@@ -54,16 +53,7 @@ struct ReviewView: View {
         }
         .onAppear {
             session.enterReview()
-            closeTrainingNode()
         }
     }
 
-    /// Reaching this screen means a session was actually logged, so if the
-    /// path is waiting on a training node, that node is done — whether the
-    /// user came in through the path or straight off the plan tab. Anything
-    /// stricter would ask someone who just trained to go tick a box.
-    private func closeTrainingNode() {
-        guard let node = pathProgress.current, node.kind == .training else { return }
-        pathProgress.markComplete(node.id)
-    }
 }

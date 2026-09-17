@@ -4,19 +4,9 @@ import SwiftUI
 struct LegDayDetailView: View {
     @Environment(WorkoutSession.self) private var session
 
-    /// Set when the page was reached from a path node rather than from the
-    /// plan tab. The plan itself is the same either way — this only tells the
-    /// user which node they are standing on, so finishing does not feel like
-    /// it happened somewhere off the path.
-    var nodeID: String?
     @Binding var path: [Route]
 
     @State private var starred = false
-
-    private var node: PathNode? {
-        guard let nodeID else { return nil }
-        return TrainingPath.node(id: nodeID)
-    }
 
     var body: some View {
         @Bindable var session = session
@@ -38,8 +28,6 @@ struct LegDayDetailView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.cardSpacing) {
-                    if let node { PathNodeBanner(node: node) }
-
                     PlanSourceSummary(plan: session.plan)
 
                     ForEach(session.plan.sections) { section in
@@ -75,38 +63,6 @@ struct LegDayDetailView: View {
     }
 }
 
-/// Where on the path this session sits. It says 「练完这一次就算完成」 because
-/// the node is closed by finishing the workout, not by tapping anything here —
-/// a user who backs out now has not lost the node.
-private struct PathNodeBanner: View {
-    let node: PathNode
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "figure.strengthtraining.traditional")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Theme.primary))
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("路径 · \(node.title)")
-                    .font(Theme.bodyStrong)
-                    .foregroundStyle(Theme.mainText)
-                Text(node.duration)
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-                Text("练完这一次就算完成，中途停下也不扣。")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .card(filled: Theme.lightOrange, padding: 14)
-    }
-}
 
 private struct PlanSourceSummary: View {
     let plan: WorkoutPlan

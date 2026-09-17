@@ -18,7 +18,6 @@ struct FinalLabView: View {
     }
 
     @Environment(LabProgress.self) private var progress
-    @Environment(PathProgress.self) private var pathProgress
     @Environment(WorkoutSession.self) private var session
     @Binding var path: [Route]
 
@@ -411,9 +410,8 @@ struct FinalLabView: View {
             "忙碌周：\(busyWeek)",
         ])
         progress.complete(day: 7)
-        pathProgress.markComplete("u0-d7")
         session.absorbLabAnswers(progress)
-        path.append(.labLicense)
+        path.removeLast()
     }
 
     private var containsPull: Bool {

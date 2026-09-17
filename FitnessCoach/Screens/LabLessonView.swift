@@ -2,7 +2,6 @@ import SwiftUI
 
 struct LabLessonView: View {
     @Environment(LabProgress.self) private var progress
-    @Environment(PathProgress.self) private var pathProgress
     @Environment(WorkoutSession.self) private var session
     let day: Int
     @Binding var path: [Route]
@@ -191,9 +190,6 @@ struct LabLessonView: View {
             progress.save(step: stepIndex, for: day)
         } else {
             progress.complete(day: day)
-            // The lesson is also a node, and the streak reads dates off the
-            // path — so it has to be stamped here, not backfilled next launch.
-            pathProgress.markComplete("u0-d\(day)")
             // Finishing a lesson is what makes its answers real, so the coach
             // learns them now rather than on the next launch.
             session.absorbLabAnswers(progress)
