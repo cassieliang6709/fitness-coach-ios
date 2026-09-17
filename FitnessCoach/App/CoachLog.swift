@@ -17,6 +17,12 @@ enum CoachLog {
     /// Coach turns: what each thread delivered, and whether it was cancelled.
     static let thread = Channel(category: "thread")
 
+    /// SwiftData reads and writes, which fail into an empty result rather than
+    /// an error. An unreadable memory list is indistinguishable from a user who
+    /// has reported no injuries, and the coach's safety rules are built on that
+    /// list — so a quiet read failure is how a bad knee leaves the prompt.
+    static let store = Channel(category: "store")
+
     struct Channel {
         private let logger: Logger
         private let category: String

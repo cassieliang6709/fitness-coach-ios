@@ -104,13 +104,31 @@ struct CoachAPI: Sendable {
     /// callers only ever handle a body.
     private func send(_ request: URLRequest) async throws -> Data {
         let (data, response) = try await URLSession.shared.data(for: request)
-        try check(response)
+        try check(response, body: data)
         return data
     }
 
     private func check(_ response: URLResponse) throws {
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw CoachAPIError.http(status: http.statusCode)
+        }
+    }
+
+    /// The same check, but keeping the reason the Worker sent with it.
+    ///
+    /// A failed endpoint answers `{"error": "<reason>"}`, and
+    /// `CoachAPIError.upstream` already turns those reasons into something the
+    /// user can act on — but only if the body survives the throw. Reporting the
+    /// status alone rendered "语音服务未配置" as "服务返回 503", which is why a
+    /// voice outage could not be told apart from a key that was never set.
+    private func check(_ response: URLResponse, body: Data) throws {
+        do {
+            try check(response)
+        } catch {
+            guard let failure = try? JSONDecoder().decode(WorkerFailure.self, from: body),
+                !failure.error.isEmpty
+            else { throw error }
+            throw CoachAPIError.upstream(failure.error)
         }
     }
 

@@ -1,65 +1,19 @@
 import SwiftUI
 
-struct LabProgressStrip: View {
-    let completedDays: Set<Int>
-    let currentDay: Int
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(1...7, id: \.self) { day in
-                dayMarker(day)
-
-                if day < 7 {
-                    Rectangle()
-                        .fill(day <= currentDay ? Theme.primary.opacity(0.22) : Theme.border)
-                        .frame(height: 2)
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Gym License 进度 \(completedDays.count) / 7")
-    }
-
-    private func dayMarker(_ day: Int) -> some View {
-        let isCompleted = completedDays.contains(day)
-        let isCurrent = day == currentDay && !isCompleted
-
-        return ZStack {
-            Circle()
-                .fill(isCompleted ? Theme.primary : Theme.background)
-                .overlay(
-                    Circle().strokeBorder(
-                        isCurrent ? Theme.primary : Theme.border,
-                        lineWidth: isCurrent ? 2 : 1
-                    )
-                )
-
-            if isCompleted {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-            } else {
-                Text("\(day)")
-                    .font(.system(size: 12, weight: isCurrent ? .bold : .medium))
-                    .foregroundStyle(isCurrent ? Theme.primary : Theme.secondaryText)
-            }
-        }
-        .frame(width: 32, height: 32)
-    }
-}
-
 struct LabNotebookLabel: View {
     let text: String
 
     var body: some View {
         Text(text)
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Theme.mainText)
+            // A tinted brand fill rather than a highlighter yellow: the step
+            // kinds need to differ from each other, not from the whole app.
+            .foregroundStyle(Theme.primary)
             .padding(.horizontal, 10)
             .frame(height: 28)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Theme.labHighlight)
+                    .fill(Theme.lightOrange)
             )
             .rotationEffect(.degrees(-1))
     }

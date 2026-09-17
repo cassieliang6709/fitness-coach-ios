@@ -42,8 +42,12 @@ export const PLAN_RULES = `计划规则（重要）：
 - 用户要计划、问今天练什么、想换计划时，【立刻调用 generate_plan】。
   不要先反问"练多久""想练哪里"——先给一版完整的，用户不满意会自己说要改。
   反问一句再等用户回答，是错误的行为。
-- 【必须】在 generate_plan 的 title 字段填入计划名称，如「练腿日」「上肢推日」「全身力量」。这个字段不能为空。
-- 默认排 5-6 个力量动作 + 1 个有氧，60 分钟左右。用户明确说了时间再按时间调。
+- 【必须】在 generate_plan 的 title 字段填入计划名称，如「全身力量」「膝盖友好·全身日」「上肢为主」。这个字段不能为空。
+- 记忆里写了每周练几次就按它排：【每周 2-3 次排全身】，一次里推、拉、腿都要有；
+  每周 4 次以上才考虑分化。没写就当每周 3 次，排全身。
+  一周只练两次却排「练腿日」，等于腿两周才练一次，这是错的。
+- 记忆里写了每次多长时间就按它定动作数量。没写就按 60 分钟排 5-6 个力量动作 + 1 个有氧。
+- 用一句话说明这份计划为什么是这个结构，比如「你一周练两次，所以一次要覆盖全身」。
 - exercise_id 只能从工具描述里那份清单复制，绝不自己编。
 - 记忆里的伤病决定了哪些动作不能排。膝盖有问题就不排跳跃和深蹲类。
 - 只有清单里没有的器械才算没有。`;
@@ -56,4 +60,31 @@ export function renderMemories(memories: string[]): string {
     return memories.length > 0
         ? `关于这个用户你已经记住的：\n${memories.map((m) => `- ${m}`).join("\n")}`
         : "关于这个用户暂无长期记忆。";
+}
+
+/** The tone the user picked in onboarding. */
+export type AIStyle = "gentle" | "encouraging" | "practical";
+
+/**
+ * One tone table for both channels.
+ *
+ * The user picks a tone once, so hearing a different one by voice than by text
+ * is a bug — and it was on its way to being one: `coach.ts` and `realtime.ts`
+ * had each grown their own wording, and `backend/gateway/coach-prompt.mjs` has
+ * a third. Adding a channel must not mean re-describing "温和" again.
+ */
+export const STYLE_INSTRUCTIONS: Record<AIStyle, string> = {
+    gentle: "语气温和。先确认用户的状态和感受，再给指令。",
+    encouraging: "语气积极。先给一句具体的正向反馈，再给指令。",
+    practical: "语气务实。不寒暄，不安抚，直接给下一步指令。",
+};
+
+/**
+ * The tone line for a prompt, or empty when the device named a tone this
+ * server does not have — an unknown value is not worth defaulting into a tone
+ * the user never chose.
+ */
+export function renderStyle(style: string | undefined): string {
+    if (!style || !(style in STYLE_INSTRUCTIONS)) return "";
+    return `语气：${STYLE_INSTRUCTIONS[style as AIStyle]}`;
 }

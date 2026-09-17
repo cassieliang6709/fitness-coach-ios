@@ -29,11 +29,28 @@ final class WorkoutFlowUITests: XCTestCase {
         return app
     }
 
-    /// Keep callers explicit about the plan tab, even though it is the default.
-    private func openPlanTab(_ app: XCUIApplication) {
-        let planTab = app.buttons["我的计划"]
-        XCTAssertTrue(planTab.waitForExistence(timeout: 5))
-        planTab.tap()
+    /// 我的计划 is no longer a tab — it is a row inside the profile sheet, and
+    /// opening it dismisses that sheet before pushing. It leaves the app one
+    /// screen deeper than home, on a page whose header has no profile avatar.
+    private func openMyPlan(_ app: XCUIApplication) {
+        openProfile(app)
+        let planRow = app.buttons["open-my-plan"]
+        XCTAssertTrue(planRow.waitForExistence(timeout: 5))
+        planRow.tap()
+        XCTAssertTrue(app.staticTexts["我的计划"].waitForExistence(timeout: 5))
+    }
+
+    /// What the coach remembers lives behind the avatar in the page header,
+    /// not on the plan tab.
+    private func openProfile(_ app: XCUIApplication) {
+        let avatar = app.buttons["open-profile"]
+        XCTAssertTrue(avatar.waitForExistence(timeout: 5))
+        avatar.tap()
+        XCTAssertTrue(app.staticTexts["AI 记住的事"].waitForExistence(timeout: 3))
+    }
+
+    private func closeProfile(_ app: XCUIApplication) {
+        app.buttons["完成"].tap()
     }
 
     /// 4 + 4 + 3 + 3 + 3 + 3
@@ -92,8 +109,8 @@ final class WorkoutFlowUITests: XCTestCase {
 
     // MARK: - Welcome
 
-    /// A new user answers four questions, and every answer is a memory chip on
-    /// the home page before the first workout.
+    /// A new user answers four questions, and every answer is already in the
+    /// coach's memory before the first workout.
     func testWelcomeFlowSeedsMemoriesAndLandsOnHome() {
         let app = launch(onboarded: false)
 
@@ -117,13 +134,15 @@ final class WorkoutFlowUITests: XCTestCase {
         app.buttons["温和"].tap()
         app.buttons["开始使用"].tap()
 
-        // Home opens on the plan tab, where the onboarding answers are visible.
-        openPlanTab(app)
+        // The onboarding answers are in the profile, behind the avatar.
+        openProfile(app)
         XCTAssertTrue(app.staticTexts["训练目标：增肌"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["常在家里训练"].exists)
         XCTAssertTrue(app.staticTexts["膝盖不适：避免跳跃，深蹲降重量"].exists)
+        closeProfile(app)
 
         // Nothing has been trained yet, so the record is honestly empty.
+        openMyPlan(app)
         XCTAssertTrue(app.staticTexts["0 / 4 次"].exists)
         XCTAssertTrue(app.staticTexts["0 天"].exists)
     }
@@ -133,7 +152,7 @@ final class WorkoutFlowUITests: XCTestCase {
         let app = launch()
 
         XCTAssertTrue(app.buttons["对话"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["我的计划"].exists)
+        XCTAssertTrue(app.buttons["路径"].exists)
         XCTAssertFalse(app.staticTexts["Vance - 健身搭子"].exists)
     }
 
@@ -142,10 +161,15 @@ final class WorkoutFlowUITests: XCTestCase {
     func testHomeTabsSwitchContent() {
         let app = launch()
 
-        // 我的计划 is the default home tab.
+        // 路径 is the default home tab now that 我的计划 has left the bar.
+        XCTAssertTrue(app.staticTexts["你的路径"].waitForExistence(timeout: 5))
+
+        // 我的计划 still reachable, one level in, behind the avatar.
+        openMyPlan(app)
         XCTAssertTrue(app.staticTexts["本周训练"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["AI 记住的事"].exists)
+        XCTAssertTrue(app.staticTexts["连续打卡"].exists)
         XCTAssertTrue(app.buttons["开始今天的训练"].exists)
+        app.buttons["返回"].tap()
 
         // 对话: the coach's opening line, and tappable openers.
         app.buttons["对话"].tap()
@@ -164,9 +188,9 @@ final class WorkoutFlowUITests: XCTestCase {
                 .waitForExistence(timeout: 8)
         )
 
-        openPlanTab(app)
+        openMyPlan(app)
         XCTAssertTrue(app.staticTexts["本周训练"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["AI 记住的事"].exists)
+        XCTAssertTrue(app.staticTexts["连续打卡"].exists)
         XCTAssertTrue(app.buttons["开始今天的训练"].exists)
     }
 
@@ -189,8 +213,8 @@ final class WorkoutFlowUITests: XCTestCase {
     func testVanceLabCompletesDayOneAndUnlocksDayTwo() {
         let app = launch()
 
-        app.buttons["实验室"].waitAndTap()
-        XCTAssertTrue(app.scrollViews["lab-home"].waitForExistence(timeout: 3))
+        app.buttons["路径"].waitAndTap()
+        XCTAssertTrue(app.scrollViews["path-home"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["先决定你在练什么"].exists)
 
         app.buttons["开始今天的实验"].waitAndTap()
@@ -212,8 +236,12 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["这是第一版训练 brief"].waitForExistence(timeout: 3))
         app.buttons["lab-next"].waitAndTap()
 
-        XCTAssertTrue(app.staticTexts["第一次看懂健身房"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["Day 2 of 7"].exists)
+        // Back on the path: Day 1 reads done, Day 2 is the lit node. Its
+        // takeaway only renders on the current node, so it is what proves the
+        // unlock rather than the title, which is on screen while locked too.
+        XCTAssertTrue(app.staticTexts["已完成 · 说得出自己要练什么"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["第一次看懂健身房"].exists)
+        XCTAssertTrue(app.staticTexts["一个人把器械调到合身"].exists)
     }
 
     func testDrawsThreeExercisesAndStartsCoaching() {
@@ -237,7 +265,7 @@ final class WorkoutFlowUITests: XCTestCase {
     func testFullRouteWalkthrough() {
         let app = launch()
 
-        openPlanTab(app)
+        openMyPlan(app)
         app.buttons["换个计划"].waitAndTap()
 
         XCTAssertTrue(app.staticTexts["训练计划库"].waitForExistence(timeout: 5))
@@ -288,7 +316,8 @@ final class WorkoutFlowUITests: XCTestCase {
         ]
         app.launch()
 
-        XCTAssertTrue(app.buttons["我的计划"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["路径"].waitForExistence(timeout: 8))
+        openMyPlan(app)
         XCTAssertTrue(
             app.buttons["开始今天的训练"].waitForExistence(timeout: 60),
             "expected a new Worker + DeepSeek plan on the physical device"
@@ -520,23 +549,36 @@ final class WorkoutFlowUITests: XCTestCase {
 
         // Back home, the follow-up memory the coach wrote is now a chip, and
         // the session shows up in the record.
-        openPlanTab(app)
+        //
+        // The chip is read first, while the app is still on home. 我的计划 is
+        // pushed from inside the profile sheet and its header carries only a
+        // back button, so the avatar `openProfile` taps is off screen for as
+        // long as that page is open — checking the chip after opening it
+        // looked for a control that isn't there.
+        openProfile(app)
         XCTAssertTrue(
             app.staticTexts["台阶上步先做 2 组"].waitForExistence(timeout: 5),
-            "the coach's new memory should surface as a chip"
+            "the coach's new memory should show up in the profile"
         )
+        closeProfile(app)
+
+        openMyPlan(app)
         XCTAssertTrue(app.staticTexts["最近训练"].exists)
         // The demo profile's goal is 减脂, so the weekly target is 5.
         XCTAssertTrue(app.staticTexts["1 / 5 次"].exists, "one finished session this week")
     }
 
-    // MARK: - Input mode switching
+    // MARK: - Input
 
-    func testTextModeSendsMessage() {
+    /// Typing and holding are both always on screen — there is no mode to
+    /// switch. This used to tap 切换到文字输入 / 切换到语音输入 around the turn;
+    /// those buttons are gone, and the assertion that replaced them is the
+    /// stronger one: the mic is reachable the whole time, including while a
+    /// typed turn is in flight.
+    func testTypedTurnSendsWhileMicStaysReachable() {
         let app = launch(route: "/workout/strength")
         XCTAssertTrue(app.staticTexts["准备好了吗？"].waitForExistence(timeout: 6))
-
-        app.buttons["切换到文字输入"].tap()
+        XCTAssertTrue(app.buttons["开始语音"].exists)
 
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 3))
@@ -548,8 +590,7 @@ final class WorkoutFlowUITests: XCTestCase {
             app.staticTexts["膝盖朝脚尖方向，髋部向后坐。"].waitForExistence(timeout: 8)
         )
 
-        app.buttons["切换到语音输入"].tap()
-        XCTAssertTrue(app.buttons["开始语音"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["开始语音"].exists, "the mic must never need a mode switch")
     }
 }
 

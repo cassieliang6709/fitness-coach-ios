@@ -1,3 +1,9 @@
+> **归档 · 2026-09-16**
+> 状态：**已过期**。它指向的是另一个 checkout（`ios/fitness-coach-ios-main-test`）和一个旧 PR。
+> 语音链路的现状见 `docs/architecture.html` 第 7 节。
+
+---
+
 # Vance realtime + DeepSeek development handoff — 2026-08-05
 
 ## Delivery state

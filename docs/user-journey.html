@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vance · 新用户流程设计</title>
+<style>
+  :root{
+    --orange:#F4511E;
+    --orange-soft:#FFF1EC;
+    --orange-line:#FFD3C4;
+    --ink:#1A1A1A;
+    --ink-2:#5A5A5A;
+    --ink-3:#8E8E8E;
+    --bg:#FFFFFF;
+    --card:#F7F7F7;
+    --line:#E6E6E6;
+    --green:#16A34A;
+    --green-soft:#EAF7EF;
+    --blue:#2563EB;
+    --blue-soft:#EAF0FE;
+    --amber:#B45309;
+    --amber-soft:#FEF3E2;
+    --radius:14px;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    color:var(--ink);
+    background:var(--bg);
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 28px 120px}
+
+  /* ---------- nav ---------- */
+  nav{
+    position:sticky;top:0;z-index:50;
+    background:rgba(255,255,255,.92);
+    backdrop-filter:saturate(180%) blur(12px);
+    border-bottom:1px solid var(--line);
+  }
+  nav .inner{max-width:1080px;margin:0 auto;padding:0 28px;display:flex;gap:4px;overflow-x:auto}
+  nav a{
+    flex:none;padding:14px 12px;font-size:13.5px;color:var(--ink-2);
+    text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap;
+  }
+  nav a:hover{color:var(--orange)}
+  nav a.on{color:var(--orange);border-bottom-color:var(--orange);font-weight:600}
+
+  /* ---------- header ---------- */
+  header{padding:64px 0 40px}
+  .eyebrow{
+    display:inline-block;font-size:12px;letter-spacing:.14em;font-weight:700;
+    color:var(--orange);background:var(--orange-soft);
+    padding:5px 12px;border-radius:99px;margin-bottom:18px;
+  }
+  h1{font-size:40px;line-height:1.25;margin:0 0 14px;letter-spacing:-.02em}
+  .lede{font-size:17px;color:var(--ink-2);max-width:62ch;margin:0}
+
+  section{padding-top:64px;scroll-margin-top:60px}
+  h2{
+    font-size:13px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--ink-3);margin:0 0 6px;font-weight:700;
+  }
+  h3{font-size:26px;margin:0 0 16px;letter-spacing:-.01em}
+  h4{font-size:16px;margin:0 0 8px}
+  p{margin:0 0 14px;max-width:70ch}
+  .muted{color:var(--ink-2)}
+
+  /* ---------- status tags ---------- */
+  .tag{
+    display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;
+    border-radius:6px;letter-spacing:.03em;vertical-align:middle;
+  }
+  .t-have{background:var(--green-soft);color:var(--green)}
+  .t-fix {background:var(--amber-soft);color:var(--amber)}
+  .t-new {background:var(--blue-soft);color:var(--blue)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);margin:20px 0 0}
+
+  /* ---------- callout ---------- */
+  .callout{
+    border-left:3px solid var(--orange);background:var(--orange-soft);
+    padding:18px 22px;border-radius:0 var(--radius) var(--radius) 0;margin:24px 0;
+  }
+  .callout.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+  .callout p:last-child{margin-bottom:0}
+  .callout strong{font-weight:700}
+
+  /* ---------- before/after ---------- */
+  .ba{display:grid;grid-template-columns:1fr auto 1fr;gap:24px;align-items:center;margin:32px 0}
+  .ba-col{border:1px solid var(--line);border-radius:var(--radius);padding:20px;background:var(--bg)}
+  .ba-col.after{border-color:var(--orange-line);background:var(--orange-soft)}
+  .ba-col h4{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  .ba-arrow{font-size:26px;color:var(--orange-line)}
+  .line-item{
+    display:flex;gap:10px;align-items:flex-start;padding:9px 0;
+    border-bottom:1px dashed var(--line);font-size:14px;
+  }
+  .line-item:last-child{border-bottom:0}
+  .dot{width:8px;height:8px;border-radius:99px;margin-top:8px;flex:none;background:var(--ink-3)}
+  .dot.dead{background:#D0D0D0}
+  .dot.risk{background:#DC2626}
+  .dot.ok{background:var(--orange)}
+  .li-sub{display:block;color:var(--ink-3);font-size:12.5px}
+
+  /* ---------- layers ---------- */
+  .layer{
+    border:1px solid var(--line);border-radius:var(--radius);
+    margin-bottom:14px;overflow:hidden;
+  }
+  .layer-head{
+    display:flex;align-items:center;gap:14px;padding:16px 20px;
+    background:var(--card);border-bottom:1px solid var(--line);
+  }
+  .layer-num{
+    width:30px;height:30px;border-radius:99px;background:var(--orange);color:#fff;
+    display:grid;place-items:center;font-weight:700;font-size:14px;flex:none;
+  }
+  .layer-head h4{margin:0;font-size:17px}
+  .layer-head .why{margin-left:auto;font-size:13px;color:var(--ink-3);text-align:right}
+  .layer-body{padding:18px 20px}
+  .layer-body ul{margin:0;padding-left:20px}
+  .layer-body li{margin-bottom:8px;font-size:14.5px}
+
+  /* ---------- flow ---------- */
+  .flow{display:flex;flex-direction:column;gap:0;margin:28px 0}
+  .step{display:grid;grid-template-columns:132px 1fr;gap:22px}
+  .step-rail{position:relative;text-align:right;padding-top:2px}
+  .step-rail .k{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--orange)}
+  .step-rail .t{font-size:12px;color:var(--ink-3);display:block}
+  .step-body{
+    border-left:2px solid var(--line);padding:0 0 30px 26px;position:relative;
+  }
+  .step:last-child .step-body{border-left-color:transparent}
+  .step-body::before{
+    content:"";position:absolute;left:-7px;top:4px;width:12px;height:12px;
+    border-radius:99px;background:#fff;border:2px solid var(--orange);
+  }
+  .step-body h4{margin:0 0 4px;font-size:17px}
+  .step-body p{margin:0 0 10px;font-size:14.5px;color:var(--ink-2)}
+  .tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .tool{
+    font-family:var(--mono);font-size:11.5px;padding:3px 9px;border-radius:6px;
+    background:#F0F3F8;color:#33415C;border:1px solid #E1E7F0;
+  }
+  .tool.v{background:#F3EEFB;color:#5B3E9E;border-color:#E5DBF7}
+
+  /* ---------- phones ---------- */
+  .phones{display:flex;gap:22px;overflow-x:auto;padding:8px 4px 20px;margin:0 -4px}
+  .phone{
+    flex:none;width:248px;border:1px solid var(--line);border-radius:26px;
+    padding:12px;background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.06);
+  }
+  .phone .screen{
+    border-radius:16px;background:#fff;border:1px solid var(--line);
+    height:452px;padding:14px 13px;overflow:hidden;display:flex;flex-direction:column;
+  }
+  .phone .cap{
+    text-align:center;font-size:12.5px;color:var(--ink-3);margin-top:10px;
+  }
+  .ph-title{font-size:17px;font-weight:800;margin-bottom:1px}
+  .ph-sub{font-size:11.5px;color:var(--ink-3);margin-bottom:11px}
+  .ph-card{
+    border:1px solid var(--line);border-radius:11px;padding:10px;margin-bottom:8px;font-size:11.5px;
+  }
+  .ph-card.hi{border-color:var(--orange);background:var(--orange-soft)}
+  .ph-card .h{font-weight:700;font-size:12.5px;margin-bottom:3px}
+  .ph-card .m{color:var(--ink-3);font-size:11px;line-height:1.5}
+  .ph-btn{
+    background:var(--orange);color:#fff;text-align:center;border-radius:10px;
+    padding:9px;font-size:12.5px;font-weight:700;margin-top:auto;
+  }
+  .ph-btn.ghost{background:var(--card);color:var(--ink-2)}
+  .ph-tabs{
+    display:flex;gap:3px;margin-top:9px;background:var(--card);
+    border-radius:99px;padding:3px;font-size:10px;
+  }
+  .ph-tabs span{flex:1;text-align:center;padding:5px 0;color:var(--ink-3);border-radius:99px}
+  .ph-tabs span.on{background:var(--orange);color:#fff;font-weight:700}
+
+  /* path node viz */
+  .node-row{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+  .node{
+    width:30px;height:30px;border-radius:99px;flex:none;display:grid;place-items:center;
+    font-size:12px;font-weight:700;
+  }
+  .node.done{background:var(--orange);color:#fff}
+  .node.now{background:#fff;border:2.5px solid var(--orange);color:var(--orange)}
+  .node.lock{background:var(--card);color:#C4C4C4}
+  .node-txt{font-size:11.5px;line-height:1.35}
+  .node-txt b{display:block;font-size:12px}
+  .node-txt i{font-style:normal;color:var(--ink-3);font-size:10.5px}
+
+  /* ---------- table ---------- */
+  table{border-collapse:collapse;width:100%;font-size:14px;margin:20px 0}
+  th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+  td code{font-family:var(--mono);font-size:12.5px;background:var(--card);padding:1px 6px;border-radius:5px}
+
+  /* ---------- decisions ---------- */
+  .dec{border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;margin-bottom:14px}
+  .dec .q{font-weight:700;font-size:16px;margin-bottom:8px}
+  .dec .rec{
+    background:var(--green-soft);border-radius:9px;padding:10px 14px;
+    font-size:13.5px;margin-top:12px;color:#14532D;
+  }
+  .dec .rec b{color:var(--green)}
+
+  /* ---------- week grid ---------- */
+  .week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin:26px 0 8px}
+  .day{
+    border:1px solid var(--line);border-radius:11px;padding:11px 9px;min-height:112px;
+    display:flex;flex-direction:column;gap:5px;
+  }
+  .day .dn{font-size:11px;color:var(--ink-3);font-weight:700;letter-spacing:.06em}
+  .day .dk{font-size:12.5px;font-weight:700;line-height:1.35}
+  .day .dd{font-size:11px;color:var(--ink-3);line-height:1.45;margin-top:auto}
+  .day.train{background:var(--orange-soft);border-color:var(--orange-line)}
+  .day.train .dk{color:var(--orange)}
+  .day.know{background:var(--blue-soft);border-color:#D5E1FC}
+  .day.know .dk{color:var(--blue)}
+  .day.rest{background:var(--card)}
+  .week-key{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);margin-bottom:8px}
+  .swatch{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+  /* ---------- knowledge themes ---------- */
+  .themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:24px 0}
+  .theme{border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+  .theme .when{
+    font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--blue);
+    background:var(--blue-soft);padding:3px 9px;border-radius:6px;display:inline-block;margin-bottom:9px;
+  }
+  .theme h4{margin:0 0 10px;font-size:16px}
+  .theme ul{margin:0;padding-left:18px}
+  .theme li{font-size:13.5px;color:var(--ink-2);margin-bottom:7px;line-height:1.6}
+  .theme li b{color:var(--ink)}
+  .hook{
+    margin-top:12px;padding-top:11px;border-top:1px dashed var(--line);
+    font-size:12.5px;color:var(--ink-2);
+  }
+  .hook b{color:var(--orange)}
+
+  footer{margin-top:70px;padding-top:26px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3)}
+
+  @media(max-width:820px){
+    .ba{grid-template-columns:1fr}
+    .ba-arrow{transform:rotate(90deg);text-align:center}
+    .step{grid-template-columns:1fr}
+    .step-rail{text-align:left;margin-bottom:4px}
+    .step-body{border-left:0;padding-left:0}
+    .step-body::before{display:none}
+    h1{font-size:31px}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="inner">
+    <a href="#core" class="on">核心判断</a>
+    <a href="#shape">三层结构</a>
+    <a href="#course">课程归位</a>
+    <a href="#knowledge">知识层与节奏</a>
+    <a href="#first">首次使用</a>
+    <a href="#loop">日常循环</a>
+    <a href="#screens">关键界面</a>
+    <a href="#solves">解决了什么</a>
+    <a href="#decide">待你拍板</a>
+  </div>
+</nav>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">VANCE · 用户流程重构</span>
+  <h1>把三个入口收成一条路径</h1>
+  <p class="lede">
+    现在的 app 有三个地方在回答同一个问题「我今天该练什么」——对话、实验室、抽动作——
+    而它们互不通气。这份设计把它们叠成一条主线:<b>场地决定可能性,路径决定顺序,教练决定这一次。</b>
+  </p>
+  <div class="legend">
+    <span><span class="tag t-have">已有</span> 代码里跑得通,直接复用</span>
+    <span><span class="tag t-fix">改造</span> 组件在,接线要改</span>
+    <span><span class="tag t-new">新建</span> 目前不存在</span>
+  </div>
+</header>
+
+<!-- ================= 核心判断 ================= -->
+<section id="core">
+  <h2>核心判断</h2>
+  <h3>Duolingo 能借的和不能借的</h3>
+
+  <p>
+    Duolingo 真正的机制不是火苗和徽章,是<b>永远只有一个「下一步」</b>,而且那一步小到不需要下决心。
+    这一点完全适用于健身——新手最大的障碍从来不是不努力,是站在健身房中央不知道先碰哪台机器。
+  </p>
+
+  <div class="callout warn">
+    <p><strong>但连胜(streak)不能照抄。</strong></p>
+    <p>
+      Duolingo 一课 5 分钟,所以「每天一课」是安全的。训练一次 60 分钟,
+      如果把连胜绑在「今天练了没」,这个 app 就会系统性地奖励过度训练,
+      而过度训练的代价是受伤——恰恰是我们的教练每轮都在提醒用户避免的事。
+    </p>
+    <p>
+      <b>所以:连胜绑在「完成今天的节点」,而休息日本身就是一个节点。</b>
+      练一小时算完成,做 3 分钟的恢复知识点也算完成。产品不能一边说「疼就停」一边用火苗惩罚你停下来。
+    </p>
+  </div>
+
+  <p>
+    第二个判断:<b>节点有强度梯度,不是每一节都要练。</b>
+    第一版设计里我写的是「一个节点 = 一次真实训练 + 要学会的一件事」——这句话是错的,
+    而且会毁掉现有课程最有价值的部分。
+  </p>
+
+  <div class="callout">
+    <p>
+      现有的 7 节课无意中做对了一件很难做对的事:<b>新手第一周不该训练,该先认识环境。</b>
+      Day 2 的原文是「先走一圈,不急着训练」。
+    </p>
+    <p>
+      如果把每个节点都塞进一次 60 分钟训练,这个梯度就被抹平了——而那正是让新手放弃的方式。
+      所以:<b>第 0 单元每次 15–25 分钟、到店但不训练;第 1 单元起才是真实训练</b>,教学点插在组间。
+    </p>
+  </div>
+</section>
+
+<!-- ================= 三层结构 ================= -->
+<section id="shape">
+  <h2>结构</h2>
+  <h3>从三条平行线到三层</h3>
+
+  <div class="ba">
+    <div class="ba-col">
+      <h4>现在 · 三条平行线</h4>
+      <div class="line-item"><span class="dot ok"></span><span><b>对话 / 我的计划</b><span class="li-sub">真正的主循环,受伤病和器械约束</span></span></div>
+      <div class="line-item"><span class="dot dead"></span><span><b>实验室 7 天课</b><span class="li-sub">答案写进 UserDefaults,唯一读者是证书页</span></span></div>
+      <div class="line-item"><span class="dot risk"></span><span><b>抽动作</b><span class="li-sub">绕开 generate_plan,伤病禁忌不生效</span></span></div>
+      <div class="line-item"><span class="dot dead"></span><span><b>onboarding</b><span class="li-sub">只跑一次,之后改不了目标和场地</span></span></div>
+    </div>
+
+    <div class="ba-arrow">→</div>
+
+    <div class="ba-col after">
+      <h4>之后 · 三层,互为输入</h4>
+      <div class="line-item"><span class="dot ok"></span><span><b>场地层</b><span class="li-sub">你在哪 → 这里有什么器械 → 什么动作可行</span></span></div>
+      <div class="line-item"><span class="dot ok"></span><span><b>路径层</b><span class="li-sub">你到哪一步了 → 今天该练什么、该学会什么</span></span></div>
+      <div class="line-item"><span class="dot ok"></span><span><b>教练层</b><span class="li-sub">在上两层的约束里排出这一次的计划</span></span></div>
+    </div>
+  </div>
+
+  <p class="muted">
+    三层的顺序不能反。教练现在是最上层——它拿着记忆自由发挥,
+    结果就是同一个人在两个健身房拿到同一份计划。把场地和路径垫在下面,
+    <code>generate_plan</code> 才有真实的约束可用。
+  </p>
+
+  <div class="layer">
+    <div class="layer-head">
+      <span class="layer-num">1</span>
+      <h4>场地层 —— 你在哪,这里有什么</h4>
+      <span class="why">回答「这动作我能不能做」</span>
+    </div>
+    <div class="layer-body">
+      <ul>
+        <li><b>定位签到</b> <span class="tag t-new">新建</span> —— 打开 app 先问在哪:常去的健身房 / 家 / 酒店 / 公园。位置只用来<b>认出你回到了哪个已存的场地</b>,不做推荐、不上传轨迹。</li>
+        <li><b>场地器材档案</b> <span class="tag t-fix">改造</span> —— 每个场地一份器械清单,拍照识别累积。现在 <code>/vision/equipment</code> 已经能认器械,但结果只用于「抽动作」当次,不落地。改成写进场地档案,越用越准。</li>
+        <li><b>器材推荐</b> <span class="tag t-new">新建</span> —— 两种含义分开:<br>
+          · 在健身房 → <b>「今天用这 3 台」</b>,从档案里按目标和路径节点挑,附上为什么。<br>
+          · 在家 → <b>「你的计划卡在缺一对哑铃」</b>,只在真的成为瓶颈时才说,不做带货。</li>
+        <li><b>档案驱动 shortlist</b> <span class="tag t-fix">改造</span> —— <code>generate_plan</code> 的 <code>shortlist</code> 现在来自全量动作库,改成来自<b>当前场地档案</b>。这一条改完,「AI 给我排了个这没有的器械」这类问题从根上消失。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="layer">
+    <div class="layer-head">
+      <span class="layer-num">2</span>
+      <h4>路径层 —— 你到哪了,下一步是什么</h4>
+      <span class="why">回答「今天为什么练这个」</span>
+    </div>
+    <div class="layer-body">
+      <ul>
+        <li><b>一条不结束的路径</b> <span class="tag t-fix">改造</span> —— 现有 7 节课直接变成第一单元(<code>LabCourse</code> 的内容全部复用),后面接持续单元。区别是:课程会毕业,路径不会。</li>
+        <li><b>节点有四种</b> <span class="tag t-new">新建</span> —— 训练节点(60 分钟)/ 知识节点(3 分钟)/ 复盘节点 / <b>休息节点</b>。休息节点是设计的一部分,不是缺席。</li>
+        <li><b>分级测试</b> <span class="tag t-new">新建</span> —— 练过两年的人不该从「先决定你在练什么」开始。首次进入问三个问题决定起点,可随时回头补前面的节点。</li>
+        <li><b>节点产出写进记忆</b> <span class="tag t-fix">改造</span> —— 这是当前最大的浪费的解药。课程里那些「你选哪台器械」「这周能练几次」的答案,现在只进 <code>UserDefaults</code>;改成走 <code>remember</code>,教练立刻变聪明。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="layer">
+    <div class="layer-head">
+      <span class="layer-num">3</span>
+      <h4>教练层 —— 这一次具体怎么练</h4>
+      <span class="why">回答「现在做什么、做几组」</span>
+    </div>
+    <div class="layer-body">
+      <ul>
+        <li><b>约束收窄</b> <span class="tag t-fix">改造</span> —— 教练拿到的不再只是记忆,而是 <b>场地器械 + 路径节点目标 + 记忆(伤病/偏好)</b> 三重输入。它的自由度变小,输出反而更可用。</li>
+        <li><b>对话降级为工具</b> <span class="tag t-fix">改造</span> —— 对话不再是一个 tab,而是每个界面上都能拉起的一层。用户不该需要先想「我该去哪个 tab 问」。</li>
+        <li><b>训练中的实时调整</b> <span class="tag t-have">已有</span> —— <code>adjust_weight</code> / <code>swap_exercise</code> / 语音陪练都已经跑通,不动。</li>
+        <li><b>记忆可编辑</b> <span class="tag t-new">新建</span> —— 每条记忆带来源和时间,能改能删。AI 记岔一条,用户现在没有任何办法纠正。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 课程归位 ================= -->
+<section id="course">
+  <h2>现有资产</h2>
+  <h3>7 节课怎么归位</h3>
+
+  <p>
+    这 7 节课不是「训练之前要先学的东西」,它<b>就是场地档案和记忆的第一次填充</b>。
+    把每一课的 <code>apply</code> 步骤产出排在一起,会看到它恰好是
+    <code>generate_plan</code> 需要的全部输入——现在这些产出全部停在 <code>UserDefaults</code> 里。
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:22%">课</th>
+        <th style="width:9%">在哪</th>
+        <th style="width:14%">练不练</th>
+        <th style="width:27%"><code>apply</code> 产出</th>
+        <th>应该流向</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>D1</b> 先决定你在练什么</td><td>家里</td><td>不练</td>
+        <td>训练 brief:目标 / 现实约束 / 成功标准</td>
+        <td><span class="tag t-fix">改造</span> 记忆 <code>remember</code></td>
+      </tr>
+      <tr>
+        <td><b>D2</b> 第一次看懂健身房</td><td>到店</td>
+        <td><b>原文:「今天不需要正式训练」</b></td>
+        <td>第一台器械 + 它的设置</td>
+        <td><span class="tag t-new">新建</span> 场地档案</td>
+      </tr>
+      <tr>
+        <td><b>D3</b> 推和拉</td><td>到店</td><td>轻重量 5 次</td>
+        <td>Push / Pull 各一台</td>
+        <td><span class="tag t-new">新建</span> 场地档案</td>
+      </tr>
+      <tr>
+        <td><b>D4</b> 膝和髋</td><td>到店</td><td>自重 + 轻重量 5 次</td>
+        <td>Knee / Hip 各一台</td>
+        <td><span class="tag t-new">新建</span> 场地档案</td>
+      </tr>
+      <tr>
+        <td><b>D5</b> 重量组数 RIR</td><td>到店</td><td>熟悉器械 8 次</td>
+        <td><b>什么都没存。</b> <code>dose-note</code> 只是一段说明文字,没有选项,
+            所以「起始重量」这个产出目前并不存在</td>
+        <td><span class="tag t-new">新建</span> 要先给这一课加一个采集步骤</td>
+      </tr>
+      <tr>
+        <td><b>D6</b> 力量与有氧</td><td>到店</td><td>活动 5 分钟</td>
+        <td>周编排 + 忙碌周预案</td>
+        <td><span class="tag t-fix">改造</span> 记忆</td>
+      </tr>
+      <tr style="background:var(--orange-soft)">
+        <td><b>D7</b> 排出你的第一周</td><td>—</td><td>不练</td>
+        <td><s>Gym License 证书</s> → <b>第一份真实计划</b></td>
+        <td><span class="tag t-fix">改造</span> <code>generate_plan</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <p><strong>Day 7 不该发证书,该出计划。</strong></p>
+    <p>
+      六课上完,系统手里有:目标、现实约束、4–6 台确认可用的器械(带设置)、每周的现实节奏。起始重量还缺,D5 需要补一个采集步骤。
+      这正好够排一份真计划。让 AI 用前六课攒的数据排出来,用户审一遍、改两处、点确认——
+      <b>那一刻用户会明白,前面六次到店不是作业,是在给自己攒东西。</b>
+      证书可以留,但它是副产品,不是终点。
+    </p>
+  </div>
+
+  <h4 style="margin-top:34px">老手怎么办</h4>
+  <p>
+    分级测试跳过第 0 单元会有个坑:<b>场地档案和目标/频率就没人填了</b>,
+    而那是整个三层结构的地基。所以跳过的是<b>教学,不是采集</b>——
+    老手走一个 5 分钟快速版:拍照建档 + 自己填几个熟悉动作的重量,直接进第 1 单元。
+  </p>
+
+  <h4 style="margin-top:26px">课程本身还缺三块</h4>
+  <p class="muted" style="margin-bottom:8px">内容是资产,不用重写,但这三个洞会挡住新结构:</p>
+  <ul style="font-size:14.5px;color:var(--ink-2);max-width:70ch">
+    <li><b>没有家庭版。</b> D2–D6 全部假设你在健身房。选「在家练」的用户走不完第 0 单元。</li>
+    <li><b>没有休息与恢复这一课。</b> 而休息节点是新结构里维持连胜的核心机制,它需要内容支撑。</li>
+    <li><b>D7 是结构特例。</b> 它 0 个 <code>LabStep</code>,由 <code>FinalLabView</code> 单独实现,和前六课不是同一套数据结构——改成出计划时要一并统一。</li>
+  </ul>
+</section>
+
+<!-- ================= 知识层 ================= -->
+<section id="knowledge">
+  <h2>知识层</h2>
+  <h3>一周 2–3 练,知识住在剩下那几天</h3>
+
+  <p>
+    这个约束解决了前面那个连胜难题。<b>一周 2–3 练,意味着有 4–5 天不进健身房</b>——
+    那几天不是空白,是知识节点的位置。每天都有事做,但只有 2–3 天需要到店。
+    连胜因此既能天天续上,又不会推着人多练。
+  </p>
+
+  <div class="week-key">
+    <span><span class="swatch" style="background:var(--orange)"></span>训练日 · 45–60 分钟 · 到店</span>
+    <span><span class="swatch" style="background:var(--blue)"></span>理解日 · 3–8 分钟 · 手机上</span>
+    <span><span class="swatch" style="background:#D0D0D0"></span>留白 · 什么都不做也不断连胜</span>
+  </div>
+
+  <div class="week">
+    <div class="day train"><span class="dn">一</span><span class="dk">训练</span><span class="dd">全身 A</span></div>
+    <div class="day know"><span class="dn">二</span><span class="dk">理解</span><span class="dd">昨天为什么酸</span></div>
+    <div class="day rest"><span class="dn">三</span><span class="dk">留白</span><span class="dd">—</span></div>
+    <div class="day train"><span class="dn">四</span><span class="dk">训练</span><span class="dd">全身 B</span></div>
+    <div class="day know"><span class="dn">五</span><span class="dk">理解</span><span class="dd">渐进超负荷</span></div>
+    <div class="day rest"><span class="dn">六</span><span class="dk">留白</span><span class="dd">—</span></div>
+    <div class="day know"><span class="dn">日</span><span class="dk">复盘</span><span class="dd">这周 + 下周预告</span></div>
+  </div>
+
+  <p class="muted" style="font-size:13.5px">
+    第三次训练想加就加在周六,不加也不扣分。<b>「留白」是明确的一格,不是失败的一格。</b>
+  </p>
+
+  <div class="callout warn">
+    <p><strong>顺着这条约束查出一个现在就存在的问题:后端不知道用户一周练几次。</strong></p>
+    <p>
+      <code>prompt.ts</code> 的 <code>PLAN_RULES</code> 里没有任何频率概念,
+      而标题示例写的是「练腿日」「上肢推日」。
+      对一周 2–3 练的人,排出一个「练腿日」意味着腿每一到两周才练一次——<b>基本等于没有刺激</b>。
+    </p>
+    <p>
+      现有的 D6 其实已经采集了这个信息(「哪种开局最接近你的现实」),只是没人读它。
+      修法很小:频率进记忆,<code>PLAN_RULES</code> 加一条
+      <b>「每周 2–3 练排全身,4 次以上才考虑分化」</b>,并把标题示例换掉。
+      这条改完,教练还应该<b>顺口说出为什么</b>——这正好是 S2 的第一个知识点。
+    </p>
+  </div>
+
+  <div class="callout">
+    <p><strong>「理论和实践相结合」的机制,是每个知识节点都带一个下次训练要验证的钩子。</strong></p>
+    <p>
+      光讲不算结合,那只是看文章。真正的闭环是:<b>练 → 解释你刚才身体发生了什么 → 给一个下次要试的东西 → 练时验证它。</b>
+      讲完 RIR,下次训练时教练会在某一组结束后问「还剩几次」;
+      讲完幅度比重量重要,下次会让你用轻 20% 的重量把幅度做满,自己感觉差别。
+      知识不是附赠内容,是<b>下一次训练的输入</b>。
+    </p>
+  </div>
+
+  <h4 style="margin-top:40px;font-size:20px">知识大纲 · 六个主题</h4>
+  <p class="muted" style="margin-bottom:4px">
+    每一条都挂在一个真实时刻上。<span class="tag t-have">已有</span> 标记的是现有课程里已经写过的,可以直接搬。
+  </p>
+
+  <div class="themes">
+
+    <div class="theme">
+      <span class="when">练完当天 / 第二天</span>
+      <h4>S1 · 身体怎么回应训练</h4>
+      <ul>
+        <li><b>酸 ≠ 有效。</b> DOMS 是什么,为什么新动作特别酸,为什么练久了反而不酸了——不酸不代表白练。</li>
+        <li><b>前 6 周你变强主要靠神经,不是靠长肌肉。</b> 这条解释了新手最容易灰心的事:重量涨了,镜子里没变。</li>
+        <li><b>疲劳和损伤的区别。</b> 什么样的不适可以继续,什么样必须停。</li>
+        <li><b>力量不是每次都涨。</b> 睡不好、吃太少、压力大的那周退步是正常的。</li>
+      </ul>
+      <div class="hook"><b>钩子:</b> 下次训练前问一句「上次练完第二天什么感觉」,答案进记忆。</div>
+    </div>
+
+    <div class="theme">
+      <span class="when">换计划时 / 周日复盘</span>
+      <h4>S2 · 为什么这么排</h4>
+      <ul>
+        <li><b>一周 2–3 练为什么练全身,不练分化。</b> 分化把每个肌群摊到一周一次,对 2–3 练的人等于没有刺激。这条也是教练自己要遵守的规则。</li>
+        <li><b>每个肌群一周需要多少组</b>,以及为什么「多练一定更好」是错的。</li>
+        <li><b>渐进超负荷不只是加重量。</b> 次数、组数、幅度、节奏、组间休息,五个都是变量。</li>
+        <li><b>为什么大动作排在前面。</b></li>
+      </ul>
+      <div class="hook"><b>钩子:</b> 让用户自己看这周的计划,指出哪一处比上周进步了。</div>
+    </div>
+
+    <div class="theme">
+      <span class="when">练前 · 已有 D5</span>
+      <h4>S3 · 一行计划怎么读 <span class="tag t-have">已有</span></h4>
+      <ul>
+        <li><b>组 / 次 / 组间休息 / RIR。</b> 现有 D5 已经讲得不错,直接搬。</li>
+        <li><b>到底该练到多累。</b> RIR 2 是什么感觉,力竭为什么不是目标。</li>
+        <li><b>休息 90 秒和 60 秒练的不是同一件事。</b></li>
+        <li><b>怎么定第一次的重量</b>,以及定错了不要紧。</li>
+      </ul>
+      <div class="hook"><b>钩子:</b> 训练中真的让用户报一次 RIR,教练据此调下一组。</div>
+    </div>
+
+    <div class="theme">
+      <span class="when">配合具体动作 · 已有 D3/D4</span>
+      <h4>S4 · 这个动作在做什么 <span class="tag t-have">已有</span></h4>
+      <ul>
+        <li><b>推 / 拉 / 膝主导 / 髋主导。</b> 现有 D3、D4 的内容质量很高,是整个课程最好的部分。</li>
+        <li><b>固定器械 vs 自由重量。</b> 新手先用固定不是妥协,是让你先学会用力再学会平衡。</li>
+        <li><b>幅度比重量重要。</b></li>
+        <li><b>为什么核心不只在卷腹时工作。</b> <span class="tag t-have">已有</span></li>
+      </ul>
+      <div class="hook"><b>钩子:</b> 同一动作用轻 20% 的重量做满幅度,自己对比感觉。</div>
+    </div>
+
+    <div class="theme">
+      <span class="when">理解日专属</span>
+      <h4>S5 · 训练之外</h4>
+      <ul>
+        <li><b>睡眠是影响力量表现最大的单一变量</b>,比补剂重要得多。</li>
+        <li><b>蛋白质到底要多少。</b> 给一个有依据的区间和怎么估,不卖玄学。</li>
+        <li><b>有氧和力量会不会互相抵消。</b> 顺序和间隔的影响 <span class="tag t-have">已有 D6</span></li>
+        <li><b>什么时候该主动减量。</b> 平台期不是失败,是信号。</li>
+      </ul>
+      <div class="hook"><b>钩子:</b> 记录一周睡眠,和这周的训练感受放在一起看。</div>
+    </div>
+
+    <div class="theme">
+      <span class="when">穿插 · 优先级最高</span>
+      <h4>S6 · 安全</h4>
+      <ul>
+        <li><b>什么疼必须停。</b> 关节痛、刺痛、单侧痛 —— 和肌肉酸完全不同。</li>
+        <li><b>热身在热什么。</b> 不是拉伸,是升温和唤醒动作模式。</li>
+        <li><b>呼吸。</b> 什么时候憋气,什么时候不能。</li>
+        <li><b>一个人练怎么保证安全。</b> 器械选择、重量退路、什么动作不该独自加重。</li>
+      </ul>
+      <div class="hook"><b>钩子:</b> 这部分不设钩子,直接讲。安全内容不该做成互动题。</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ================= 首次使用 ================= -->
+<section id="first">
+  <h2>流程 A</h2>
+  <h3>首次使用 —— 从下载到第一次进健身房</h3>
+  <p class="muted">目标:不问完 5 个问题才让人进门,而是<b>先给一个能立刻执行的下一步</b>,信息在过程中收集。</p>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-rail"><span class="k">01</span><span class="t">30 秒</span></div>
+      <div class="step-body">
+        <h4>目标 + 现在在哪 <span class="tag t-fix">改造</span></h4>
+        <p>只问两件事:想解决什么(减脂/增肌/体态/入门),以及<b>你打算在哪练</b>。原来的 5 步 onboarding 砍到 2 步,伤病和器械留给后面的真实场景问。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">02</span><span class="t">1 分钟</span></div>
+      <div class="step-body">
+        <h4>分级测试 <span class="tag t-new">新建</span></h4>
+        <p>「你能说出深蹲和硬拉的区别吗」「进过健身房吗」「有没有自己排过计划」——三题决定起点在第 1 单元还是第 3 单元。完全新手不会被跳过,老手不会被当新手。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">03</span><span class="t">立刻</span></div>
+      <div class="step-body">
+        <h4>看到路径,只有一个亮着 <span class="tag t-new">新建</span></h4>
+        <p>不是四个 tab,是一条竖着的路。当前节点亮着,写清楚<b>今天做什么、要多久、会学会什么</b>。这是整个 app 最重要的一屏。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">04</span><span class="t">第 1 次到店</span></div>
+      <div class="step-body">
+        <h4>第 0 单元开始 —— 到店但不训练 <span class="tag t-fix">改造</span></h4>
+        <p>
+          这就是现有的 Day 2「先走一圈,不急着训练」。15–25 分钟,认一台器械、学会调它、存下来。
+          <b>用户在为自己建资产,不是在填表。</b>
+        </p>
+        <div class="tools"><span class="tool v">POST /vision/equipment</span><span class="tool">场地档案 upsert</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">05</span><span class="t">第 2–5 次</span></div>
+      <div class="step-body">
+        <h4>轻量探索,每次攒一点 <span class="tag t-fix">改造</span></h4>
+        <p>
+          D3 推和拉、D4 膝和髋、D5 组数与 RIR、D6 有氧编排。每次只做 5–8 次轻重量,
+          目的是<b>知道这台机器对你意味着什么</b>,不是练。每一课的产出直接落进档案和记忆。
+        </p>
+        <div class="tools"><span class="tool">remember</span><span class="tool">场地档案 upsert</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">06</span><span class="t">第 6 次</span></div>
+      <div class="step-body">
+        <h4>第一份真实计划 —— 由你自己攒的数据排出来 <span class="tag t-fix">改造</span></h4>
+        <p>
+          取代原来的 Day 7 证书。教练拿着前六课的全部产出排计划,用户审一遍、改两处、确认。
+          和冷启动排出来的计划的区别:<b>每一台器械都是他自己摸过的,每一个重量都是他自己试过的。</b>
+        </p>
+        <div class="tools"><span class="tool">generate_plan</span><span class="tool">shortlist ← 场地档案</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">07</span><span class="t">第 7 次</span></div>
+      <div class="step-body">
+        <h4>第一次真正的训练 <span class="tag t-have">已有</span></h4>
+        <p>
+          到这里才开始 60 分钟的完整训练,逐组引导、随时改。
+          <b>前六次的意义在这一刻兑现:他不是第一次进这个房间,是第一次在这里训练。</b>
+        </p>
+        <div class="tools"><span class="tool">adjust_weight</span><span class="tool">swap_exercise</span><span class="tool v">/realtime</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 日常循环 ================= -->
+<section id="loop">
+  <h2>流程 B</h2>
+  <h3>日常循环 —— 打开 app 到练完</h3>
+  <p class="muted">这是留存真正发生的地方。每一步标注了背后触发的能力,好判断哪些今天就能接上。</p>
+
+  <div class="flow">
+    <div class="step">
+      <div class="step-rail"><span class="k">签到</span><span class="t">进门</span></div>
+      <div class="step-body">
+        <h4>你在哪 <span class="tag t-new">新建</span></h4>
+        <p>定位认出「你在常去的那家」→ 直接载入器材档案。认不出就问一句,顺手建新场地。<b>不做后台定位,只在打开 app 时问一次。</b></p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">今日</span><span class="t">一屏</span></div>
+      <div class="step-body">
+        <h4>今天的节点 <span class="tag t-new">新建</span></h4>
+        <p>「第 2 单元 · 第 3 节 — 拉的动作」,今天练背,顺带学会怎么判断背有没有发力。<b>一个卡片,一个按钮。</b>没有选择困难。</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">推荐</span><span class="t">3 台</span></div>
+      <div class="step-body">
+        <h4>今天用这几台 <span class="tag t-new">新建</span></h4>
+        <p>从这个场地的档案里挑,每台写清楚为什么选它。器械被占了可以现场换,换的是同一类动作。</p>
+        <div class="tools"><span class="tool">场地档案 ∩ 节点目标</span><span class="tool">swap_exercise</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">排计划</span><span class="t">~5 秒</span></div>
+      <div class="step-body">
+        <h4>教练排这一次 <span class="tag t-have">已有</span></h4>
+        <p>三重约束:场地有什么、节点要教什么、记忆里有什么伤。已验证——说一句「膝盖不舒服」,计划会整体避开腿。</p>
+        <div class="tools"><span class="tool">generate_plan</span><span class="tool">validatePlan</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">练</span><span class="t">40–60 分</span></div>
+      <div class="step-body">
+        <h4>逐组引导 + 随时改 <span class="tag t-have">已有</span></h4>
+        <p>语音陪练、改重量、换动作全都跑通了。<b>唯一要加的是「这一节的教学点」在合适的组间插一句</b>——这才是「课」和「计划」的区别。</p>
+        <div class="tools"><span class="tool">adjust_weight</span><span class="tool">swap_exercise</span><span class="tool v">/realtime</span><span class="tool v">/speech</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">收</span><span class="t">1 分钟</span></div>
+      <div class="step-body">
+        <h4>复盘 → 记忆 → 路径推进 <span class="tag t-fix">改造</span></h4>
+        <p>只记<b>实际完成的</b>(这条现在就是对的,别改)。新增:把这次的发现写成可编辑的记忆,并点亮节点。连胜 +1。</p>
+        <div class="tools"><span class="tool">remember</span><span class="tool">节点完成</span><span class="tool">streak +1</span></div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-rail"><span class="k">休息日</span><span class="t">3 分钟</span></div>
+      <div class="step-body">
+        <h4>休息也是一个节点 <span class="tag t-new">新建</span></h4>
+        <p>知识点、拉伸、或者只是确认「今天不练」。<b>连胜不断。</b>这是把 Duolingo 机制安全地放进健身的关键一步。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 界面 ================= -->
+<section id="screens">
+  <h2>关键界面</h2>
+  <h3>五屏线框</h3>
+  <p class="muted">配色沿用现有 Theme,信息层级是重点,视觉不是。</p>
+
+  <div class="phones">
+
+    <!-- 1 路径 -->
+    <div class="phone">
+      <div class="screen">
+        <div class="ph-title">你的路径</div>
+        <div class="ph-sub">第 2 单元 · 认识动作方向</div>
+
+        <div class="node-row"><div class="node done">✓</div><div class="node-txt"><b>第一次看懂健身房</b><i>已完成 · 3 条记忆</i></div></div>
+        <div class="node-row"><div class="node done">✓</div><div class="node-txt"><b>推的动作</b><i>已完成 · 坐姿推胸 20kg</i></div></div>
+        <div class="node-row"><div class="node now">3</div><div class="node-txt"><b>拉的动作</b><i>今天 · 约 45 分钟</i></div></div>
+        <div class="node-row"><div class="node lock">4</div><div class="node-txt"><b>休息与恢复</b><i>3 分钟知识点</i></div></div>
+        <div class="node-row"><div class="node lock">5</div><div class="node-txt"><b>膝和髋</b><i>未解锁</i></div></div>
+
+        <div class="ph-card hi" style="margin-top:10px">
+          <div class="h">🔥 连胜 6 天</div>
+          <div class="m">休息日完成节点也算,不用为了火苗硬练。</div>
+        </div>
+
+        <div class="ph-btn">开始今天的节点</div>
+        <div class="ph-tabs"><span class="on">路径</span><span>场地</span><span>记忆</span><span>动作库</span></div>
+      </div>
+      <div class="cap">① 路径 —— 取代现在的四选一首页</div>
+    </div>
+
+    <!-- 2 签到 -->
+    <div class="phone">
+      <div class="screen">
+        <div class="ph-title">你在哪练?</div>
+        <div class="ph-sub">认出场地才能排出你做得了的动作</div>
+
+        <div class="ph-card hi">
+          <div class="h">📍 乐刻健身 · 五道口店</div>
+          <div class="m">你常来这里 · 档案里 23 台器械</div>
+        </div>
+        <div class="ph-card">
+          <div class="h">🏠 家</div>
+          <div class="m">一对可调哑铃 · 一张瑜伽垫</div>
+        </div>
+        <div class="ph-card">
+          <div class="h">＋ 新场地</div>
+          <div class="m">拍几张照,我来认器械</div>
+        </div>
+
+        <div class="ph-card" style="margin-top:auto;background:var(--card);border:0">
+          <div class="m">位置只用来认出你回到了哪个已存场地。不记录轨迹,不上传。</div>
+        </div>
+        <div class="ph-btn">就在这练</div>
+      </div>
+      <div class="cap">② 签到 —— 每次打开的第一屏</div>
+    </div>
+
+    <!-- 3 器材推荐 -->
+    <div class="phone">
+      <div class="screen">
+        <div class="ph-title">今天用这 3 台</div>
+        <div class="ph-sub">拉的动作 · 五道口店有的</div>
+
+        <div class="ph-card hi">
+          <div class="h">高位下拉</div>
+          <div class="m">今天要学的「拉」最容易找到发力感的一台。从 25kg 起。</div>
+        </div>
+        <div class="ph-card">
+          <div class="h">坐姿划船</div>
+          <div class="m">换个角度练同一块背,和上面互补。</div>
+        </div>
+        <div class="ph-card">
+          <div class="h">面拉(绳索)</div>
+          <div class="m">你上次说肩前侧紧,这个正好平衡。</div>
+        </div>
+
+        <div class="ph-card" style="border-style:dashed">
+          <div class="h">器械被占了?</div>
+          <div class="m">告诉我,换一台同类的。</div>
+        </div>
+
+        <div class="ph-btn">让教练排成计划</div>
+      </div>
+      <div class="cap">③ 器材推荐 —— 场地档案 × 节点目标</div>
+    </div>
+
+    <!-- 4 训练中 -->
+    <div class="phone">
+      <div class="screen">
+        <div class="ph-title">高位下拉</div>
+        <div class="ph-sub">第 2 / 4 组 · 25 kg · 12 次</div>
+
+        <div class="ph-card hi">
+          <div class="h">💡 这一节要学会的</div>
+          <div class="m">拉的时候先想「把手肘往口袋里塞」,不是「把杆拉下来」。这一组试试看,背有没有更明显的感觉。</div>
+        </div>
+
+        <div class="ph-card">
+          <div class="h">教练</div>
+          <div class="m">节奏放慢一点,放回去的时候数两秒。</div>
+        </div>
+
+        <div class="ph-card" style="background:var(--card);border:0">
+          <div class="m">「有点拉不动」 · 「换一个」 · 「肩膀不舒服」</div>
+        </div>
+
+        <div class="ph-btn">完成这一组</div>
+        <div class="ph-btn ghost" style="margin-top:6px">🎙 按住说话</div>
+      </div>
+      <div class="cap">④ 训练中 —— 教学点插在组间</div>
+    </div>
+
+    <!-- 5 记忆 -->
+    <div class="phone">
+      <div class="screen">
+        <div class="ph-title">AI 记住的事</div>
+        <div class="ph-sub">7 条 · 点任意一条可以改或删</div>
+
+        <div class="ph-card">
+          <div class="h">膝盖容易不舒服</div>
+          <div class="m">避免跳跃、深蹲、跑步类 · 来自对话 · 9/2</div>
+        </div>
+        <div class="ph-card">
+          <div class="h">训练目标:减脂</div>
+          <div class="m">来自首次设置 · 8/28 · <b style="color:var(--orange)">改</b></div>
+        </div>
+        <div class="ph-card">
+          <div class="h">坐姿推胸座椅第 4 档</div>
+          <div class="m">来自第 2 单元第 2 节 · 8/31</div>
+        </div>
+        <div class="ph-card">
+          <div class="h">每周能练 3 次,周三周末</div>
+          <div class="m">来自第 1 单元 · 8/28</div>
+        </div>
+
+        <div class="ph-card" style="margin-top:auto;background:var(--card);border:0">
+          <div class="m">记错了就删掉。教练每次排计划都会读这些。</div>
+        </div>
+      </div>
+      <div class="cap">⑤ 记忆 —— 从只读变成可控</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ================= 解决了什么 ================= -->
+<section id="solves">
+  <h2>对照</h2>
+  <h3>它解决了之前盘出来的问题</h3>
+
+  <table>
+    <thead>
+      <tr><th style="width:26%">原问题</th><th style="width:37%">新结构怎么解</th><th>要动的地方</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>实验室是死胡同</b><br><span class="muted">7 节课只产出一张证书</span></td>
+        <td>课程变成第 0 单元「到店但不训练」,六课的 <code>apply</code> 产出分别流进场地档案和记忆,第七次出真计划</td>
+        <td><code>LabProgress</code> 的写入改为调 <code>store.upsertMemory</code> 与场地档案;<code>LabCourse</code> 内容全部复用</td>
+      </tr>
+      <tr>
+        <td><b>抽动作绕过安全规则</b><br><span class="muted">伤病禁忌不生效</span></td>
+        <td>不再是训练入口,降级为「场地器材推荐」,选完仍然走 <code>generate_plan</code></td>
+        <td>删掉 <code>configureDrawnWorkout</code> 直连;卡片选择结果变成 <code>shortlist</code></td>
+      </tr>
+      <tr>
+        <td><b>记忆能写不能改</b></td>
+        <td>记忆列表变成独立一屏,每条带来源和时间,可编辑可删除</td>
+        <td><code>MemoryChip</code> 加编辑态;<code>WorkoutStore</code> 加 delete / update</td>
+      </tr>
+      <tr>
+        <td><b>改不了目标和场地</b></td>
+        <td>目标进记忆(可改),场地本来就是多个、随时切</td>
+        <td><code>completeOnboarding</code> 拆成可重入的单项修改</td>
+      </tr>
+      <tr>
+        <td><b>没有账号,重装即失忆</b></td>
+        <td>本设计没有解决它。场地档案会让这个损失变得更痛——那是用户自己攒的资产。</td>
+        <td><span class="tag t-new">需单独决策</span> 见下一节</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 待定 ================= -->
+<section id="decide">
+  <h2>待你拍板</h2>
+  <h3>四个决定,每个都会改变工作量</h3>
+
+  <div class="dec">
+    <div class="q">① 路径是内容驱动还是 AI 生成?</div>
+    <p class="muted" style="margin:0">
+      手写节点(像现在的 7 节课)质量可控但不会长;AI 按用户情况生成节点能无限延伸但难保证教学顺序合理。
+    </p>
+    <div class="rec"><b>建议:</b> 前 3 个单元手写(教学顺序不能错),之后 AI 在固定的能力框架里生成。先只做手写部分。</div>
+  </div>
+
+  <div class="dec">
+    <div class="q">② 定位用系统权限还是手动选?</div>
+    <p class="muted" style="margin:0">
+      系统定位体验好一步到位,但要申请权限、要写隐私说明,而收益只是「省一次点击」。
+    </p>
+    <div class="rec"><b>建议:</b> 先做手动选场地 + 记住上次。等场地数量证明这是高频动作,再加定位。<b>权限是要还回来的债。</b></div>
+  </div>
+
+  <div class="dec">
+    <div class="q">③ 场地档案存本地还是 D1?</div>
+    <p class="muted" style="margin:0">
+      记忆现在在本地 SwiftData,计划在 D1。场地档案是拍照攒出来的,重装就没了会很痛。
+    </p>
+    <div class="rec"><b>建议:</b> 放 D1,和计划同一个 user id。顺便这会逼出账号问题——<b>那个问题早晚要面对,场地档案只是让它提前暴露。</b></div>
+  </div>
+
+  <div class="dec">
+    <div class="q">④ 第一版砍到多小?</div>
+    <p class="muted" style="margin:0">
+      整套做完是几周的量。但其中<b>一条改动的性价比高到不成比例</b>。
+    </p>
+    <div class="rec">
+      <b>建议先做这一条,而且只做它的一半:</b><br>
+      七课的产出分两类——<b>记忆类</b>(D1 训练 brief、D6 每周节奏)和
+      <b>器械类</b>(D2/D3/D4 的器械与设置)。器械类要等场地档案这套新存储,
+      但<b>记忆类今天就能接:<code>store.upsertMemory</code> 已经在跑,教练每轮都在读它。</b><br><br>
+      所以第一步是:把 D1 / D5 / D6 的 <code>apply</code> 产出写进记忆。
+      不新增界面、不动导航、不碰后端、不加任何存储。
+      改完当天就能对比「上过课的教练」和「没上过课的教练」差多少,再决定要不要投整套。
+    </div>
+  </div>
+</section>
+
+<footer>
+  Vance / 健身搭子 · 用户流程设计稿 · 2026-09-02<br>
+  基于当前代码库实际能力标注(<span class="tag t-have">已有</span> / <span class="tag t-fix">改造</span> / <span class="tag t-new">新建</span>),不是理想稿。
+</footer>
+
+</div>
+
+<script>
+  const links = [...document.querySelectorAll('nav a')];
+  const sections = links.map(a => document.querySelector(a.getAttribute('href')));
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      const i = sections.indexOf(e.target);
+      links.forEach(l => l.classList.remove('on'));
+      links[i].classList.add('on');
+    });
+  }, { rootMargin: '-10% 0px -80% 0px' });
+  sections.forEach(s => s && obs.observe(s));
+</script>
+
+</body>
+</html>

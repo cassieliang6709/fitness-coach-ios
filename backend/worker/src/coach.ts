@@ -4,7 +4,9 @@ import {
     DELIVERY_RULES,
     PLAN_RULES,
     renderMemories,
+    renderStyle,
     SAFETY_RULES,
+    type AIStyle,
 } from "./prompt";
 import { renderShortlist, type ExerciseRow, type PlanInput, type ValidatedPlan } from "./plan";
 
@@ -20,7 +22,9 @@ const DEEPSEEK_MODEL = "deepseek-v4-flash";
  * SwiftData), so this Worker stays stateless — it never stores a session.
  */
 
-export type AIStyle = "gentle" | "encouraging" | "practical";
+// Re-exported: the tone now lives in `prompt.ts` next to the tone table, but
+// `index.ts` validates its query parameter against this name.
+export type { AIStyle };
 
 export interface CoachState {
     /** `planning` is the home tab — the user hasn't started training yet. */
@@ -70,12 +74,6 @@ ${PLAN_RULES}
 - 用户说太轻、想加重时，同样调用 adjust_weight。
 - 纯粹的鼓励、确认、回答问题不需要调用工具。
 - 调用工具后，用一句话把改动告诉用户。`;
-
-const STYLE_INSTRUCTIONS: Record<AIStyle, string> = {
-    gentle: "语气温和。先确认用户的状态和感受，再给指令。",
-    encouraging: "语气积极。先给一句具体的正向反馈，再给指令。",
-    practical: "语气务实。不寒暄，不安抚，直接给下一步指令。",
-};
 
 // MARK: - Tools
 
@@ -423,7 +421,7 @@ export function streamCoachTurn(
 }
 
 function buildSystemText(request: CoachRequest): string {
-    return `${BASE_SYSTEM}\n\n语气：${STYLE_INSTRUCTIONS[request.style]}\n\n${describeState(request.state, request.memories, request.history)}`;
+    return `${BASE_SYSTEM}\n\n${renderStyle(request.style)}\n\n${describeState(request.state, request.memories, request.history)}`;
 }
 
 type OpenAIMessage =

@@ -48,10 +48,10 @@ struct ExerciseArtwork: View {
     let fallbackPose: MascotPose
     var size: CGFloat
 
-    init(exercise: ExerciseDefinition, size: CGFloat) {
+    init(exercise: some ExerciseDisplayable, size: CGFloat) {
         exerciseID = exercise.id
-        name = exercise.name
-        fallbackPose = exercise.mascotPose
+        name = exercise.displayName
+        fallbackPose = exercise.fallbackPose
         self.size = size
     }
 

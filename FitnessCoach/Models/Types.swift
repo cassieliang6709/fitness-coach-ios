@@ -152,11 +152,25 @@ struct WorkoutPlan: Identifiable, Hashable {
 
 // MARK: - Memory
 
-enum MemoryCategory: String, Hashable {
+enum MemoryCategory: String, Hashable, CaseIterable {
     case injury
     case preference
     case venue
     case equipment
+
+    var label: String {
+        switch self {
+        case .injury: return "身体"
+        case .preference: return "偏好"
+        case .venue: return "场地"
+        case .equipment: return "器械"
+        }
+    }
+
+    /// What a hand-written memory can be filed as. `.venue` is left out: the
+    /// gym is one place, it comes from the profile, and letting the user add a
+    /// second one would leave the coach holding two.
+    static let pickable: [MemoryCategory] = [.preference, .injury, .equipment]
 
     var symbol: String {
         switch self {
@@ -257,11 +271,6 @@ enum WorkoutPhase: Hashable {
     case review
 }
 
-enum InputMode: Hashable {
-    case voice
-    case text
-}
-
 enum VoiceState: Hashable {
     case idle
     case listening
@@ -294,5 +303,57 @@ enum Format {
     /// 45 -> "00:45"
     static func clock(_ seconds: Int) -> String {
         String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// Something went wrong, and how much of the app that is allowed to stop.
+///
+/// The two conversation engines each grew their own version of this split —
+/// `lastError` / `voiceNotice` on `CoachThread`, `status(.failed)` /
+/// `microphoneIssue` / `turnIssue` on `RealtimeSession` — and each then put a
+/// recoverable failure on the blocking side. A lost speech clip surfaced as a
+/// plan that had failed to generate; one refused realtime event greyed out the
+/// microphone and the text field and offered a reconnect that fixed nothing.
+///
+/// The severity is the part the two engines genuinely share, so it is decided
+/// here, once. Reporting a failure now means choosing a case, which is why the
+/// same mistake cannot be made quietly a third time.
+enum CoachFailure: Equatable {
+    /// The turn did not happen. Worth interrupting for, and worth a retry when
+    /// re-sending is free of side effects.
+    case blocking(String)
+
+    /// The turn happened and something beside it did not: the words landed but
+    /// the audio never played, the mic is unavailable but typing still works.
+    /// Never disables input, never offers a retry.
+    case notice(String)
+
+    var message: String {
+        switch self {
+        case .blocking(let text), .notice(let text): return text
+        }
+    }
+
+    /// Only a blocking failure may take the input away from the user.
+    var blocksInput: Bool {
+        switch self {
+        case .blocking: return true
+        case .notice: return false
+        }
+    }
+}
+
+extension String {
+    /// FNV-1a, because `hashValue` is seeded per process.
+    ///
+    /// Swift deliberately randomises string hashing, so `hashValue` gives a
+    /// different number for the same text on every launch. That is fine for an
+    /// in-memory dictionary and wrong for anything that outlives the process —
+    /// a stored identifier derived from it stops matching the row it named, and
+    /// an upsert becomes an insert.
+    var stableHash: UInt64 {
+        utf8.reduce(14_695_981_039_346_656_037) { partial, byte in
+            (partial ^ UInt64(byte)) &* 1_099_511_628_211
+        }
     }
 }

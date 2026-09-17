@@ -11,7 +11,6 @@ final class CoachThread {
     private(set) var messages: [ChatMessage] = []
     private(set) var isTyping = false
     private(set) var voiceState: VoiceState = .idle
-    var inputMode: InputMode = .voice
     var style: AIStyle = .practical
 
     /// Set when the coach is live. Nil keeps the thread on the scripted path,
@@ -239,7 +238,9 @@ final class CoachThread {
     /// question they never asked. Point them at the keyboard instead.
     private func degradeVoiceTurn() async {
         guard !isLive else {
-            inputMode = .text
+            // The message field is always on screen now, so there is no mode
+            // to switch them into — `voiceNotice` already says why the mic
+            // gave them nothing.
             voiceState = .idle
             return
         }
@@ -466,7 +467,7 @@ final class CoachThread {
             // changed state, and running the turn again would change it twice.
             let untouched = toolResults.isEmpty && generatedPlanTitle == nil
             report(
-                (error as? LocalizedError)?.errorDescription ?? "连接教练失败",
+                .blocking((error as? LocalizedError)?.errorDescription ?? "连接教练失败"),
                 retrying: untouched ? userText : nil,
                 discarding: untouched ? bubbleID : nil
             )
@@ -507,7 +508,7 @@ final class CoachThread {
         // who answers with silence has to be visible whatever the cause.
         guard !assistantBlocks.isEmpty else {
             CoachLog.thread.error("turn produced nothing")
-            report("教练这轮没有回复。再试一次。", retrying: userText)
+            report(.blocking("教练这轮没有回复。再试一次。"), retrying: userText)
             if wire.last?.role == "user" { wire.removeLast() }
             return
         }
@@ -524,6 +525,15 @@ final class CoachThread {
         // change the tools just made, and the coach would contradict itself
         // ("changed it to 10 kg" → "no need, you're already at 10 kg").
         let followup = await continueAfterTools(context: context)
+        // The tools already ran, so something did change — but a turn where
+        // neither leg produced a word leaves that change behind a conversation
+        // that looks stalled. `continueAfterTools` only reports when it throws;
+        // coming back empty is just as silent to the user. Say so, and offer no
+        // retry: re-sending would run the tools a second time.
+        if streamed.isEmpty, followup.isEmpty, lastError == nil {
+            CoachLog.thread.error("tool turn produced no reply")
+            report(.blocking("这轮的调整已经生效，但教练没说话。"))
+        }
         await speak([streamed, followup].filter { !$0.isEmpty }.joined(separator: " "))
     }
 
@@ -560,7 +570,7 @@ final class CoachThread {
         } catch {
             // No retry offered: the tools for this turn have already run, so
             // re-sending would apply them a second time.
-            report((error as? LocalizedError)?.errorDescription ?? "连接教练失败")
+            report(.blocking((error as? LocalizedError)?.errorDescription ?? "连接教练失败"))
         }
 
         isTyping = false
@@ -577,17 +587,29 @@ final class CoachThread {
 
     // MARK: - Failures
 
-    /// Records a failure for the banner. `retrying` carries the user's words
-    /// only when re-sending them is side-effect free; `discarding` names a
-    /// half-streamed reply to drop if that retry happens.
+    /// Records a failure at the severity it deserves.
+    ///
+    /// Taking a `CoachFailure` rather than a string is the point: a blocking
+    /// failure raises the banner and may offer a retry, a notice never does,
+    /// and every caller now has to say which it is. Both engines classify
+    /// through the same type — see `CoachFailure`.
+    ///
+    /// `retrying` carries the user's words only when re-sending them is
+    /// side-effect free; `discarding` names a half-streamed reply to drop if
+    /// that retry happens. Neither applies to a notice.
     private func report(
-        _ message: String,
+        _ failure: CoachFailure,
         retrying userText: String? = nil,
         discarding bubbleID: String? = nil
     ) {
-        lastError = message
-        retryText = userText
-        partialBubbleID = bubbleID
+        switch failure {
+        case .blocking(let message):
+            lastError = message
+            retryText = userText
+            partialBubbleID = bubbleID
+        case .notice(let message):
+            voiceNotice = message
+        }
     }
 
     /// Re-sends the turn that failed. The user's own bubble is still on screen
@@ -688,8 +710,12 @@ final class CoachThread {
         } catch {
             CoachLog.voice.error("failed: \(String(describing: error))")
             // The words already landed as a bubble, so there is nothing to
-            // re-send — only the audio was lost.
-            report((error as? LocalizedError)?.errorDescription ?? "语音播放失败")
+            // re-send — only the audio was lost. That makes this a notice, not
+            // an error: `report` raises the banner with a retry button this
+            // failure has no use for, and `requestPlan` copies `lastError`
+            // into `planFailure`, so silent audio was being shown on the plan
+            // page as though the plan itself had failed to generate.
+            report(.notice((error as? LocalizedError)?.errorDescription ?? "语音播放失败"))
         }
     }
 

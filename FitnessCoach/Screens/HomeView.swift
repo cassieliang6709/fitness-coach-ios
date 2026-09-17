@@ -3,15 +3,29 @@ import SwiftUI
 
 /// /home — the app's root after onboarding.
 ///
-/// Four capsule tabs over one page: learn in Vance Lab, talk to the coach,
-/// manage today's plan, or explore the movement library.
+/// Two capsule tabs over one page. 今天 is the screen you open standing in
+/// front of a rack: where you are, what you own, what to do now. 我的计划 is
+/// the one you open sitting down: saved plans, the three lessons, history.
+///
+/// Neither tab carries a greeting or a subtitle any more. "早上好" and
+/// "今天想练点什么？说一句就行。" cost two lines and returned no information,
+/// and every tab having its own pair was most of this page's word count.
 struct HomeView: View {
     @Environment(WorkoutSession.self) private var session
-    @Environment(LabProgress.self) private var labProgress
     @Environment(\.workoutStore) private var store
     @Binding var path: [Route]
 
     @State private var tab: HomeTab
+    @State private var showsProfile = false
+    @State private var opensPlanAfterProfile = false
+    /// Held here rather than inside `TodayTab` because the 开练 button lives in
+    /// the bottom bar, outside the tab's own view tree.
+    @State private var recommendedIDs: [String] = []
+
+    @Query(filter: #Predicate<MemoryRecord> { $0.active })
+    private var activeMemories: [MemoryRecord]
+
+    private var activeMemoryCount: Int { activeMemories.count }
 
     init(path: Binding<[Route]>) {
         _path = path
@@ -24,121 +38,82 @@ struct HomeView: View {
         {
             _tab = State(initialValue: requestedTab)
         } else {
-            _tab = State(initialValue: .plan)
+            _tab = State(initialValue: .today)
         }
         #else
-        _tab = State(initialValue: .plan)
+        _tab = State(initialValue: .today)
         #endif
     }
 
     var body: some View {
         MobileAppShell {
-            if tab == .lab {
-                LabHomeView(path: $path)
-            } else {
-                PageHeader(title: headerTitle, subtitle: subtitle) {
-                    HStack(spacing: 6) {
-                        VoiceToggleButton()
-                        Mascot(pose: headerPose, size: 42)
+            PageHeader(title: tab.label) {
+                HStack(spacing: 6) {
+                    VoiceToggleButton()
+                    ProfileHeaderButton(
+                        memoryCount: activeMemoryCount,
+                        pose: tab == .today ? .point : .idle
+                    ) {
+                        showsProfile = true
                     }
                 }
+            }
 
-                switch tab {
-                case .chat:
-                    HomeChatTab(thread: session.daily, path: $path)
-                case .plan:
-                    HomePlanTab(path: $path)
-                case .learn:
-                    ExerciseHubTab(path: $path)
-                case .lab:
-                    EmptyView()
-                }
+            switch tab {
+            case .today:
+                TodayTab(recommendedIDs: $recommendedIDs, path: $path)
+            case .plans:
+                PlansTab(path: $path)
             }
         } bottom: {
             HomeBottomBar(tab: $tab) {
                 switch tab {
-                case .chat:
-                    HomeInputBar(thread: session.daily)
-                case .plan:
-                    if session.canStartWorkout {
-                        PrimaryButton(title: "开始今天的训练") {
-                            session.enterStrength()
-                            path.append(.strength)
-                        }
-                    } else {
-                        PrimaryButton(
-                            title: session.isPlanLoading ? "正在生成计划…" : "生成今天的计划",
-                            enabled: !session.isPlanLoading
-                        ) {
-                            Task { await session.syncPlan(generateIfMissing: true) }
-                        }
+                case .today:
+                    PrimaryButton(title: startTitle, enabled: canStart) {
+                        startToday()
                     }
-                case .lab:
-                    PrimaryButton(title: labButtonTitle) {
-                        openCurrentLab()
-                    }
-                case .learn:
+                case .plans:
                     EmptyView()
                 }
             }
         }
         .onAppear { session.daily.startIfNeeded() }
-    }
-
-    // MARK: - Copy
-
-    private var headerTitle: String {
-        tab == .learn ? "动作抽卡" : greeting
-    }
-
-    private var headerPose: MascotPose {
-        switch tab {
-        case .chat: return .listening
-        case .plan: return .idle
-        case .lab: return .point
-        case .learn: return .point
+        // The push has to wait for the sheet to be gone: navigating while it is
+        // still on screen drops the destination silently.
+        .sheet(isPresented: $showsProfile, onDismiss: {
+            if opensPlanAfterProfile {
+                opensPlanAfterProfile = false
+                path.append(.myPlan)
+            }
+        }) {
+            ProfileSheet(onOpenPlan: { opensPlanAfterProfile = true })
         }
     }
 
-    private var greeting: String {
-        switch Calendar.current.component(.hour, from: .now) {
-        case 5..<11: return "早上好"
-        case 11..<14: return "中午好"
-        case 14..<18: return "下午好"
-        default: return "晚上好"
-        }
+    // MARK: - 开练
+
+    private var recommended: [ExerciseDefinition] {
+        recommendedIDs.compactMap(ExerciseCatalog.exercise)
     }
 
-    /// On the plan tab this reads the welcome answers back to the user — without
-    /// it the goal and venue they picked never appear on the page that measures
-    /// them. Falls back to a description when there is no profile yet.
-    private var subtitle: String {
-        switch tab {
-        case .chat:
-            return "今天想练点什么？说一句就行。"
-        case .plan:
-            return store?.profile()?.summary ?? "今天的安排和你的记录"
-        case .lab:
-            return ""
-        case .learn:
-            return "拍下器械，挑 3–6 个动作直接开练"
-        }
+    private var canStart: Bool { recommended.count >= 3 || session.canStartWorkout }
+
+    private var startTitle: String {
+        guard canStart else { return "正在准备动作…" }
+        return "开练"
     }
 
-    private var labButtonTitle: String {
-        if labProgress.isCourseComplete { return "查看 Gym License" }
-        if labProgress.currentDay == 7 { return "开始 Final Lab" }
-        return "开始今天的实验"
-    }
-
-    private func openCurrentLab() {
-        if labProgress.isCourseComplete {
-            path.append(.labLicense)
-        } else if labProgress.currentDay == 7 {
-            path.append(.finalLab)
-        } else {
-            path.append(.labLesson(labProgress.currentDay))
+    /// The recommendation grid wins over the stored plan when it has enough
+    /// movements: it was built from the equipment actually in the room, and the
+    /// stored plan was not.
+    private func startToday() {
+        if recommended.count >= 3 {
+            guard session.configureDrawnWorkout(recommended) else { return }
+        } else if !session.canStartWorkout {
+            return
         }
+        session.enterStrength()
+        path.append(.strength)
     }
 }
 
@@ -154,7 +129,7 @@ private struct HomeBottomBar<Action: View>: View {
         VStack(spacing: 0) {
             Divider().overlay(Theme.border)
 
-            if tab != .learn {
+            if tab == .today {
                 action
                     .padding(.horizontal, Theme.pagePadding)
                     .padding(.top, 12)
@@ -168,384 +143,315 @@ private struct HomeBottomBar<Action: View>: View {
     }
 }
 
-// MARK: - Learn tab
+// MARK: - 今天
 
-private struct ExerciseHubTab: View {
-    enum Mode: String, CaseIterable, Identifiable {
-        case draw = "抽动作"
-        case library = "动作库"
-
-        var id: String { rawValue }
-    }
-
+/// Where you are, what you own, what to do now — in that order.
+///
+/// The camera is the first thing on the page rather than a collapsed row inside
+/// a third tab. Recognising the room is what makes the movements below it
+/// correct, so it cannot be the hardest thing on screen to find.
+private struct TodayTab: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.workoutStore) private var store
+    @Binding var recommendedIDs: [String]
     @Binding var path: [Route]
-    @State private var mode: Mode
 
-    init(path: Binding<[Route]>) {
-        _path = path
-        #if DEBUG
-        let arguments = ProcessInfo.processInfo.arguments
-        if let index = arguments.firstIndex(of: "-exercise-mode"),
-            arguments.indices.contains(index + 1),
-            let requested = Mode(rawValue: arguments[index + 1])
-        {
-            _mode = State(initialValue: requested)
-        } else {
-            _mode = State(initialValue: .draw)
-        }
-        #else
-        _mode = State(initialValue: .draw)
-        #endif
-    }
+    @State private var vision = GymVision(userID: InstallIdentity.current)
+    @State private var showsScanner = false
+
+    private var profile: UserProfile { store?.profile() ?? UserProfile() }
 
     var body: some View {
-        VStack(spacing: 10) {
-            Picker("动作模式", selection: $mode) {
-                ForEach(Mode.allCases) { mode in
-                    Text(mode.rawValue).tag(mode)
-                }
+        PageScroll(spacing: 14, bottomPadding: 12) {
+            PlaceRow(
+                equipment: knownEquipment,
+                scannerOpen: showsScanner,
+                canScan: vision != nil
+            ) {
+                withAnimation(.easeInOut(duration: 0.2)) { showsScanner.toggle() }
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Theme.pagePadding)
-            .accessibilityIdentifier("exercise-mode-picker")
 
-            switch mode {
-            case .draw:
-                ExerciseDrawTab(path: $path)
-            case .library:
-                ExerciseLearningTab()
-            }
-        }
-    }
-}
+            if showsScanner, let vision {
+                GymPhotoScanner(vision: vision, goal: profile.goal.label)
 
-/// A lightweight study loop over the complete curated catalogue. Learning is
-/// intentionally separate from safety filtering: every movement remains
-/// discoverable, while each card carries its own caution text.
-private struct ExerciseLearningTab: View {
-    @State private var selection = 0
-    @AppStorage("learnedExerciseIDs") private var learnedExerciseIDs = ""
-
-    private let exercises = LearningSequence.exercises
-
-    private var learnedIDs: Set<String> {
-        Set(learnedExerciseIDs.split(separator: ",").map(String.init))
-    }
-
-    var body: some View {
-        VStack(spacing: 12) {
-            progressHeader
-
-            TabView(selection: $selection) {
-                ForEach(Array(exercises.enumerated()), id: \.element.id) { index, exercise in
-                    ScrollView {
-                        ExerciseLearningCard(
-                            exercise: exercise,
-                            index: index,
-                            total: exercises.count,
-                            isLearned: learnedIDs.contains(exercise.id),
-                            onToggleLearned: { toggleLearned(exercise.id) }
-                        )
-                        .padding(.bottom, 8)
+                if vision.result != nil {
+                    GhostButton(title: "按认出的器材重新推荐", symbol: "arrow.clockwise") {
+                        recommend()
                     }
-                    .scrollIndicators(.hidden)
-                    .accessibilityIdentifier("learn-exercise-card-\(exercise.id)")
-                    .tag(index)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
 
-            navigationHint
-        }
-        .padding(.horizontal, Theme.pagePadding)
-        .padding(.bottom, 8)
-    }
-
-    private var progressHeader: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("第 \(selection + 1) / \(exercises.count) 个")
-                    .font(Theme.bodyStrong)
-                    .foregroundStyle(Theme.mainText)
-
-                Spacer()
-
-                Text("已学 \(learnedIDs.count)")
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.success)
-                    .monospacedDigit()
+            PlanRow(plan: session.plan, hasPlan: session.canStartWorkout) {
+                path.append(.myPlan)
             }
 
-            ProgressView(value: Double(selection + 1), total: Double(exercises.count))
-                .tint(Theme.primary)
+            RecommendationGrid(
+                exercises: recommendedIDs.compactMap(ExerciseCatalog.exercise),
+                onSwap: { recommend() },
+                onOpen: { path.append(.exerciseDetail($0.id)) }
+            )
+        }
+        .onAppear {
+            if recommendedIDs.isEmpty { recommend() }
         }
     }
 
-    private var navigationHint: some View {
-        HStack(spacing: 12) {
-            Button {
-                move(by: -1)
-            } label: {
-                Image(systemName: "chevron.left")
-                    .frame(width: Theme.tapTarget, height: Theme.tapTarget)
+    /// Names the user already confirmed, from onboarding or a later scan. The
+    /// scanner's own result is only authoritative until it is saved.
+    private var knownEquipment: [String] {
+        vision?.result == nil ? profile.equipment : (vision?.confirmedEquipment ?? [])
+    }
+
+    // MARK: Recommendation
+
+    /// One movement per pattern, so four cards never come back as four pressing
+    /// variations, and a different draw every time 换一批 is tapped.
+    ///
+    /// Candidates are picked at random rather than taken in catalogue order.
+    /// In catalogue order the first matches are always the warm-up block, so
+    /// the grid opened on four mat movements and 换一批 returned the same four.
+    private func recommend() {
+        let pool = ExerciseCatalog.available(for: profile).filter { fits($0) }
+
+        var picked: [ExerciseDefinition] = []
+        for category in [ExerciseCategory.strength, .strength, .core, .mobility] {
+            let candidates = pool.filter { candidate in
+                candidate.category == category
+                    && !picked.contains(candidate)
+                    && !picked.contains { $0.primaryMuscles == candidate.primaryMuscles }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(selection == 0 ? Theme.border : Theme.mainText)
-            .disabled(selection == 0)
-            .accessibilityLabel("上一个动作")
-
-            Spacer()
-
-            Label("左右滑动学习", systemImage: "hand.draw.fill")
-                .font(Theme.caption)
-                .foregroundStyle(Theme.secondaryText)
-
-            Spacer()
-
-            Button {
-                move(by: 1)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .frame(width: Theme.tapTarget, height: Theme.tapTarget)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(selection == exercises.count - 1 ? Theme.border : Theme.mainText)
-            .disabled(selection == exercises.count - 1)
-            .accessibilityLabel("下一个动作")
+            // Movements with their own illustration first: a grid of four where
+            // three are the generic mascot pose reads as a bug.
+            let drawn = candidates.filter(hasArtwork).randomElement()
+                ?? candidates.randomElement()
+            if let drawn { picked.append(drawn) }
         }
-    }
-
-    private func move(by offset: Int) {
-        let next = min(max(selection + offset, 0), exercises.count - 1)
-        withAnimation(.easeInOut(duration: 0.22)) {
-            selection = next
-        }
-    }
-
-    private func toggleLearned(_ id: String) {
-        var ids = learnedIDs
-        if ids.contains(id) {
-            ids.remove(id)
-        } else {
-            ids.insert(id)
-        }
-        learnedExerciseIDs = ids.sorted().joined(separator: ",")
-    }
-}
-
-/// Produces a deterministic, visually varied study order. Exercise-specific
-/// illustrations are unique keys; movements still using the pose library are
-/// spread out so the same fallback artwork does not appear back-to-back.
-private enum LearningSequence {
-    static let exercises = variedOrder(ExerciseCatalog.all)
-
-    private static func variedOrder(_ source: [ExerciseDefinition]) -> [ExerciseDefinition] {
-        var buckets = Dictionary(grouping: source, by: visualKey)
-        for key in buckets.keys {
-            buckets[key]?.sort { stableRank($0.id) < stableRank($1.id) }
-        }
-
-        var result: [ExerciseDefinition] = []
-        var previousKey: String?
-
-        while result.count < source.count {
-            let candidates = buckets.keys.filter {
-                $0 != previousKey && !(buckets[$0]?.isEmpty ?? true)
-            }
-
-            // A duplicate is only possible when no alternate visual remains.
-            let available = candidates.isEmpty
-                ? buckets.keys.filter { !(buckets[$0]?.isEmpty ?? true) }
-                : candidates
-
-            guard let nextKey = available.max(by: { left, right in
-                let leftCount = buckets[left]?.count ?? 0
-                let rightCount = buckets[right]?.count ?? 0
-                if leftCount != rightCount { return leftCount < rightCount }
-                return stableRank("\(result.count)-\(left)")
-                    < stableRank("\(result.count)-\(right)")
-            }),
-                let next = buckets[nextKey]?.removeFirst()
+        // Categories the room cannot serve leave gaps; fill them with whatever
+        // is left rather than showing three cards.
+        while picked.count < 4 {
+            let rest = pool.filter { !picked.contains($0) }
+            guard let filler = rest.filter(hasArtwork).randomElement() ?? rest.randomElement()
             else { break }
-
-            result.append(next)
-            previousKey = nextKey
+            picked.append(filler)
         }
 
-        assert(zip(result, result.dropFirst()).allSatisfy {
-            visualKey($0) != visualKey($1)
-        })
-        return result
+        recommendedIDs = picked.prefix(4).map(\.id)
     }
 
-    private static func visualKey(_ exercise: ExerciseDefinition) -> String {
-        if UIImage(named: exercise.animationAssetName) != nil {
-            return exercise.animationAssetName
-        }
-        return "pose-\(exercise.mascotPose.rawValue)"
+    private func fits(_ exercise: ExerciseDefinition) -> Bool {
+        let detected = detectedEquipment
+        guard !detected.isEmpty else { return true }
+        return !exercise.equipment.isDisjoint(with: detected)
+            || exercise.equipment.contains(.bodyweight)
+            || exercise.equipment.contains(.mat)
     }
 
-    /// Swift's `hashValue` changes between processes; this tiny stable hash
-    /// keeps the mixed order consistent across launches and UI tests.
-    private static func stableRank(_ value: String) -> UInt64 {
-        value.utf8.reduce(14_695_981_039_346_656_037) { partial, byte in
-            (partial ^ UInt64(byte)) &* 1_099_511_628_211
+    private func hasArtwork(_ exercise: ExerciseDefinition) -> Bool {
+        UIImage(named: exercise.animationAssetName) != nil
+    }
+
+    private var detectedEquipment: Set<ExerciseEquipment> {
+        knownEquipment.reduce(into: Set<ExerciseEquipment>()) { result, raw in
+            let name = raw.lowercased()
+            if name.contains("哑铃") || name.contains("dumbbell") { result.insert(.dumbbell) }
+            if name.contains("壶铃") || name.contains("kettlebell") { result.insert(.kettlebell) }
+            if name.contains("杠铃") || name.contains("barbell") { result.insert(.barbell) }
+            if name.contains("龙门") || name.contains("绳索") || name.contains("cable") {
+                result.insert(.cable)
+            }
+            if name.contains("单杠") || name.contains("pull-up") { result.insert(.pullUpBar) }
+            if name.contains("训练凳") || name.contains("bench") { result.insert(.bench) }
+            if name.contains("弹力带") || name.contains("band") { result.insert(.resistanceBand) }
+            if name.contains("跑步机") || name.contains("单车") || name.contains("椭圆")
+                || name.contains("划船机") || name.contains("cardio")
+            {
+                result.insert(.cardioMachine)
+            }
+            if name.contains("战绳") || name.contains("battle rope") { result.insert(.battleRope) }
+            if name.contains("器械") || name.contains("machine") { result.insert(.machine) }
         }
     }
 }
 
-private struct ExerciseLearningCard: View {
-    let exercise: ExerciseDefinition
-    let index: Int
-    let total: Int
-    let isLearned: Bool
-    let onToggleLearned: () -> Void
+/// 地点 — the room, and the camera that reads it.
+private struct PlaceRow: View {
+    let equipment: [String]
+    let scannerOpen: Bool
+    let canScan: Bool
+    let onScan: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                LearningBadge(text: exercise.category.label, tint: Theme.primary)
-                LearningBadge(text: exercise.level.label, tint: Theme.secondaryText)
+        HStack(spacing: 12) {
+            Image(systemName: "mappin.and.ellipse")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Theme.primary)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Theme.lightOrange))
 
-                Spacer()
-
-                if isLearned {
-                    Label("已学", systemImage: "checkmark.circle.fill")
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.success)
-                }
-            }
-
-            ExerciseArtwork(exercise: exercise, size: 132)
-                .frame(maxWidth: .infinity)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(exercise.name)
-                    .font(.system(size: 21, weight: .bold))
-                    .foregroundStyle(Theme.mainText)
-                Text(exercise.englishName)
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-
-            HStack(spacing: 8) {
-                LearningMetadata(symbol: "figure.strengthtraining.traditional", text: exercise.muscleLabel)
-                LearningMetadata(symbol: "dumbbell", text: exercise.equipmentLabel)
-            }
-
-            LearningMetadata(symbol: "repeat", text: exercise.prescription)
-
-            Divider().overlay(Theme.border)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("动作要点")
-                    .font(Theme.cardTitle)
-                    .foregroundStyle(Theme.mainText)
-
-                ForEach(Array(exercise.coachingTips.enumerated()), id: \.offset) { index, tip in
-                    HStack(alignment: .top, spacing: 10) {
-                        Text("\(index + 1)")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(Theme.primary)
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(Theme.lightOrange))
-
-                        Text(tip)
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.mainText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-
-            caution
-
-            Button(action: onToggleLearned) {
-                Label(
-                    isLearned ? "取消已学" : "我学会了",
-                    systemImage: isLearned ? "checkmark.circle.fill" : "checkmark.circle"
-                )
-                .font(Theme.bodyStrong)
-                .foregroundStyle(isLearned ? .white : Theme.primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: Theme.tapTarget)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(isLearned ? Theme.success : Theme.lightOrange)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("learned-toggle-\(exercise.id)")
-        }
-        .card(selected: true, padding: 14)
-    }
-
-    private var caution: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.shield.fill")
-                .foregroundStyle(Theme.warning)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("注意事项")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(equipment.isEmpty ? "还没拍过这里" : "记住 \(equipment.count) 件器材")
                     .font(Theme.bodyStrong)
                     .foregroundStyle(Theme.mainText)
-                Text(cautionText)
+                Text(detail)
                     .font(Theme.caption)
                     .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
             }
+
+            Spacer(minLength: 8)
+
+            Button(action: onScan) {
+                Image(systemName: scannerOpen ? "chevron.up" : "camera.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Theme.primary))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canScan)
+            .opacity(canScan ? 1 : 0.4)
+            .accessibilityLabel("拍这里的器材")
+            .accessibilityIdentifier("today-scan-place")
         }
-        .padding(10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Theme.warningTint)
+            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface)
         )
     }
 
-    private var cautionText: String {
-        guard !exercise.contraindications.isEmpty else {
-            return "先用轻重量熟悉动作轨迹；出现疼痛时立即停止。"
+    private var detail: String {
+        guard !equipment.isEmpty else {
+            return canScan ? "拍一张，只推荐现场能做的动作" : "识别服务未配置"
         }
-        let labels = exercise.contraindications.map(\.label).sorted().joined(separator: "、")
-        return "\(labels)不适时谨慎或跳过；持续不适请咨询专业人士。"
+        return equipment.prefix(3).joined(separator: " · ")
     }
 }
 
-private struct LearningBadge: View {
-    let text: String
-    let tint: Color
+/// 我的计划 — one row, not a strip.
+///
+/// The strip in the mock needs several stored plans to scroll through, and
+/// storage keeps one. It becomes a strip when generated plans start archiving
+/// themselves; until then a second card would be an empty placeholder.
+private struct PlanRow: View {
+    let plan: WorkoutPlan
+    let hasPlan: Bool
+    let action: () -> Void
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(Capsule(style: .continuous).fill(tint.opacity(0.1)))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("我的计划")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.mainText)
+                Spacer()
+                Text("全部")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    PlanThumbnail(symbol: hasPlan ? plan.symbol : "sparkles", size: 40)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(hasPlan ? plan.title : "还没有计划")
+                            .font(Theme.bodyStrong)
+                            .foregroundStyle(Theme.mainText)
+                        // One tag, not all of them: the full list ran past the
+                        // row and truncated mid-word.
+                        Text(
+                            hasPlan
+                                ? "\(plan.strengthExercises.count) 个动作\(plan.tags.first.map { " · \($0)" } ?? "")"
+                                : "让 AI 出一份，或者直接用下面的动作开练"
+                        )
+                        .font(Theme.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .padding(11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("today-plan-row")
+        }
     }
 }
 
-private struct LearningMetadata: View {
-    let symbol: String
-    let text: String
+/// 动作推荐 — the page's one big thing.
+///
+/// Illustrations sit straight on the white canvas with no card behind them: the
+/// character's body is white, and a tinted rounded box behind it turned every
+/// picture into a sticker.
+private struct RecommendationGrid: View {
+    let exercises: [ExerciseDefinition]
+    let onSwap: () -> Void
+    let onOpen: (ExerciseDefinition) -> Void
+
+    private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
 
     var body: some View {
-        Label(text, systemImage: symbol)
-            .font(Theme.caption)
-            .foregroundStyle(Theme.secondaryText)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("动作推荐")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.mainText)
+                Spacer()
+                Button(action: onSwap) {
+                    Label("换一批", systemImage: "arrow.2.squarepath")
+                        .font(Theme.caption)
+                        .foregroundStyle(Theme.primary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today-swap-recommendation")
+            }
+
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(exercises) { exercise in
+                    Button {
+                        onOpen(exercise)
+                    } label: {
+                        VStack(spacing: 2) {
+                            ExerciseArtwork(exercise: exercise, size: 116)
+                            Text(exercise.name)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Theme.mainText)
+                                .lineLimit(1)
+                            Text(exercise.prescription)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.secondaryText)
+                                .lineLimit(1)
+                        }
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("today-recommendation-\(exercise.id)")
+                }
+            }
+        }
     }
 }
 
-// MARK: - Chat tab
+// MARK: - 我的计划
 
-/// The coach, before training. Same thread component as the coaching pages, so
-/// the conversation looks identical wherever it happens.
-private struct HomeChatTab: View {
+/// Plans, the three lessons, and what you already did. Nothing here is urgent,
+/// which is exactly why none of it belongs on 今天.
+private struct PlansTab: View {
     @Environment(WorkoutSession.self) private var session
-    @Bindable var thread: CoachThread
+    @Environment(LabProgress.self) private var labProgress
+    @Environment(\.workoutStore) private var store
     @Binding var path: [Route]
 
     @Query(
@@ -555,33 +461,177 @@ private struct HomeChatTab: View {
     )
     private var sessions: [SessionRecord]
 
-    private var visibleSuggestions: [String] {
-        thread.remainingSuggestions.filter { suggestion in
-            suggestion != "上次练得怎么样？"
-                || sessions.contains(where: { session.usesDemoData || !$0.isSamplePlan })
-        }
+    private var visibleSessions: [SessionRecord] {
+        session.usesDemoData ? sessions : sessions.filter { !$0.isSamplePlan }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            ChatThread(
-                messages: thread.messages,
-                isTyping: thread.isTyping,
-                generatedPlan: session.plan,
-                onOpenGeneratedPlan: { path.append(.legDay) }
-            )
-            .frame(maxHeight: .infinity)
-            .layoutPriority(1)
+        PageScroll(spacing: 18, bottomPadding: 12) {
+            planSection
+            lessonSection
+            historySection
 
-            SuggestionRow(suggestions: visibleSuggestions) { text in
-                thread.send(text: text)
+            HStack(spacing: 8) {
+                GhostButton(title: "动作库", symbol: "list.bullet") {
+                    path.append(.exerciseLibrary)
+                }
+                .accessibilityIdentifier("plans-open-library")
+
+                GhostButton(title: "抽卡复习", symbol: "rectangle.stack") {
+                    path.append(.exerciseDraw)
+                }
+                .accessibilityIdentifier("plans-open-draw")
+            }
+        }
+    }
+
+    private var planSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: "计划", detail: session.canStartWorkout ? "1 份在用" : nil)
+
+            Button {
+                path.append(.myPlan)
+            } label: {
+                HStack(spacing: 12) {
+                    PlanThumbnail(
+                        symbol: session.canStartWorkout ? session.plan.symbol : "sparkles",
+                        size: 44
+                    )
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(session.canStartWorkout ? session.plan.title : "还没有计划")
+                            .font(Theme.bodyStrong)
+                            .foregroundStyle(Theme.mainText)
+                        Text(
+                            session.canStartWorkout
+                                ? "\(session.plan.strengthExercises.count) 个动作"
+                                : "让 AI 按你的目标出一份"
+                        )
+                        .font(Theme.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("plans-my-plan")
+
+            GhostButton(
+                title: session.isPlanLoading ? "正在生成…" : "让 AI 出一份",
+                symbol: "sparkles"
+            ) {
+                Task { await session.syncPlan(generateIfMissing: true) }
+            }
+            .disabled(session.isPlanLoading)
+        }
+    }
+
+    /// The three lessons. Covers are mascot poses, not exercise artwork: a
+    /// lesson is not a movement, and using a movement picture for one would
+    /// promise a set list the lesson does not contain.
+    private var lessonSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(
+                title: "课",
+                detail: "\(min(labProgress.masteredCount, LessonTile.all.count)) / \(LessonTile.all.count)"
+            )
+
+            HStack(spacing: 8) {
+                ForEach(Array(LessonTile.all.enumerated()), id: \.element.day) { index, tile in
+                    Button {
+                        path.append(.labLesson(tile.day))
+                    } label: {
+                        VStack(spacing: 4) {
+                            Mascot(pose: tile.pose, size: 44)
+                                .opacity(isOpen(tile, at: index) ? 1 : 0.35)
+                            Text(tile.title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.mainText)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        }
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(isCurrent(tile, at: index) ? Theme.lightOrange : Theme.surface)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("plans-lesson-\(tile.day)")
+                }
+            }
+        }
+    }
+
+    /// The first lesson is always open. `LabProgress.isUnlocked` gates each of
+    /// the original seven on finishing the one before, and the first of those
+    /// seven is the goal interview that the welcome flow now covers — leaving
+    /// the gate alone greyed out all three tiles on a fresh install.
+    private func isOpen(_ tile: LessonTile, at index: Int) -> Bool {
+        index == 0 || labProgress.isUnlocked(tile.day)
+    }
+
+    private func isCurrent(_ tile: LessonTile, at index: Int) -> Bool {
+        guard isOpen(tile, at: index) else { return false }
+        return !labProgress.completedDays.contains(tile.day)
+            && LessonTile.all.prefix(index).allSatisfy {
+                labProgress.completedDays.contains($0.day)
+            }
+    }
+
+    private var historySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(
+                title: "历史训练",
+                detail: visibleSessions.isEmpty ? nil : "\(visibleSessions.count) 次"
+            )
+
+            if visibleSessions.isEmpty {
+                Text("练完一次就会出现在这里。")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(visibleSessions.prefix(3)) { record in
+                        HistoryRow(record: record)
+                    }
+                }
             }
         }
     }
 }
 
-/// The generated plan stays in the conversation where the user asked for it.
-/// It is intentionally compact: the detail screen owns the full exercise list.
+/// The three lessons as they appear on the tile row.
+///
+/// `day` still points into the existing seven-lesson `LabCourse`, so the tiles
+/// open real content today. Which of the seven each tile should absorb is a
+/// content decision, not a layout one — see the redesign doc.
+private struct LessonTile: Identifiable {
+    let day: Int
+    let title: String
+    let pose: MascotPose
+
+    var id: Int { day }
+
+    static let all: [LessonTile] = [
+        LessonTile(day: 2, title: "先去哪个区", pose: .point),
+        LessonTile(day: 3, title: "做对了什么感觉", pose: .dumbbell),
+        LessonTile(day: 6, title: "怎么排一周", pose: .stretch),
+    ]
+}
+
 struct GeneratedPlanResultCard: View {
     let plan: WorkoutPlan
     let action: () -> Void
@@ -635,151 +685,56 @@ struct GeneratedPlanResultCard: View {
     }
 }
 
-/// Tappable openers. They disappear as they're used, so the row shrinks to
-/// nothing instead of nagging with the same three chips forever.
-private struct SuggestionRow: View {
-    let suggestions: [String]
-    let onTap: (String) -> Void
-
-    var body: some View {
-        if !suggestions.isEmpty {
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button {
-                            onTap(suggestion)
-                        } label: {
-                            Text(suggestion)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Theme.mainText)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(
-                                    Capsule(style: .continuous).fill(Theme.lightOrange)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, Theme.pagePadding)
-                .padding(.bottom, 10)
-            }
-            .scrollIndicators(.hidden)
-            .animation(.easeInOut(duration: 0.2), value: suggestions)
-        }
-    }
-}
-
-/// Compact input for the home tab. Deliberately not `WorkoutInputBar` — there
-/// is no session to end here, and the big gym-sized mic would crowd out the
-/// tab bar.
-private struct HomeInputBar: View {
-    @Bindable var thread: CoachThread
-
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        VStack(spacing: 8) {
-            if let error = thread.lastError {
-                CoachErrorBanner(
-                    message: error,
-                    onRetry: thread.canRetryLastTurn ? { thread.retryLastTurn() } : nil,
-                    onDismiss: { thread.dismissError() }
-                )
-                .transition(.opacity)
-            }
-
-            // The mic on this page had no feedback at all: no transcript while
-            // listening, nothing when a turn ended empty. Both read as "the
-            // button doesn't work".
-            if let status {
-                Text(status)
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .transition(.opacity)
-            }
-
-            inputRow
-        }
-        .animation(.easeInOut(duration: 0.2), value: thread.voiceState)
-        .animation(.easeInOut(duration: 0.15), value: status)
-        .animation(.easeInOut(duration: 0.2), value: thread.lastError)
-    }
-
-    /// While the mic is open, the words as they land; otherwise why the last
-    /// attempt came back empty.
-    private var status: String? {
-        if thread.isHolding {
-            if thread.isCancelingHold { return "松开取消" }
-            return thread.partialTranscript.isEmpty
-                ? "松开发送 · 上滑取消"
-                : thread.partialTranscript
-        }
-        if thread.voiceState == .listening {
-            return thread.partialTranscript.isEmpty ? "在听…" : thread.partialTranscript
-        }
-        return thread.voiceNotice
-    }
-
-    private var inputRow: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                TextField("和教练说点什么…", text: $draft)
-                    .font(Theme.body)
-                    .focused($focused)
-                    .submitLabel(.send)
-                    .onSubmit(submit)
-
-                Button(action: submit) {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Circle().fill(canSend ? Theme.primary : Theme.primary.opacity(0.35))
-                        )
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: Theme.tapTarget)
-            .background(Capsule(style: .continuous).fill(Theme.surface))
-            .overlay(Capsule(style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
-
-            PushToTalkButton(thread: thread, diameter: Theme.tapTarget)
-        }
-    }
-
-    private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !thread.isBusy
-    }
-
-    private func submit() {
-        guard canSend else { return }
-        thread.send(text: draft)
-        draft = ""
-    }
-}
-
 // MARK: - Plan tab
 
 /// Today's plan and the user's own record. Every number is read back from
 /// storage — a new account sees zeros, not a fake streak.
-private struct HomePlanTab: View {
+/// /plan/today — 我的计划, reached from the profile sheet.
+///
+/// The same body that used to be the fourth tab. It is a pushed screen rather
+/// than a section inside the sheet because 开始今天的训练 has to push
+/// `.strength` onto the root stack, and a sheet cannot push onto the stack
+/// underneath it.
+struct MyPlanView: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.workoutStore) private var store
     @Binding var path: [Route]
 
-    @Query(
-        filter: #Predicate<MemoryRecord> { $0.active },
-        sort: \MemoryRecord.createdAt
-    )
-    private var memories: [MemoryRecord]
+    var body: some View {
+        MobileAppShell {
+            // .large rather than .navBar: the nav-bar style drops the subtitle,
+            // and the subtitle is where the welcome answers are read back.
+            PageHeader(
+                title: "我的计划",
+                subtitle: store?.profile()?.summary ?? "今天的安排和你的记录",
+                onBack: { path.removeLast() }
+            )
+
+            HomePlanTab(path: $path)
+        } bottom: {
+            BottomBar {
+                if session.canStartWorkout {
+                    PrimaryButton(title: "开始今天的训练") {
+                        session.enterStrength()
+                        path.append(.strength)
+                    }
+                } else {
+                    PrimaryButton(
+                        title: session.isPlanLoading ? "正在生成计划…" : "生成今天的计划",
+                        enabled: !session.isPlanLoading
+                    ) {
+                        Task { await session.syncPlan(generateIfMissing: true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct HomePlanTab: View {
+    @Environment(WorkoutSession.self) private var session
+    @Environment(\.workoutStore) private var store
+    @Binding var path: [Route]
 
     @Query(
         filter: #Predicate<SessionRecord> { $0.endedAt != nil },
@@ -797,9 +752,7 @@ private struct HomePlanTab: View {
     }
 
     var body: some View {
-        @Bindable var session = session
-
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: Theme.cardSpacing) {
                 if session.canStartWorkout {
                     todayCard
@@ -811,14 +764,9 @@ private struct HomePlanTab: View {
 
                 MetricRow(metrics: stats.tiles)
 
-                memorySection
-
                 if !visibleSessions.isEmpty {
                     historySection
                 }
-
-                AIStyleSelector(selection: $session.aiStyle)
-                    .padding(.top, 4)
             }
             .padding(.horizontal, Theme.pagePadding)
             .padding(.bottom, 16)
@@ -911,20 +859,6 @@ private struct HomePlanTab: View {
             }
         }
         .card(selected: true)
-    }
-
-    private var memorySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "AI 记住的事", detail: "\(memories.count) 条")
-
-            if memories.isEmpty {
-                Text("还没有记录。训练时说一句，我就记住了。")
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            } else {
-                MemoryChipRow(memories: memories.map(\.asMemory))
-            }
-        }
     }
 
     private var historySection: some View {

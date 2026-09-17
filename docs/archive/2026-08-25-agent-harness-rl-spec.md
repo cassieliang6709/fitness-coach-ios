@@ -1,3 +1,11 @@
+> **归档 · 2026-09-16**
+> 状态：**一半被取代，一半没做**。
+> · 第 1–6 节（产品循环、原则、基线）已被 `docs/user-journey.html` 和 `docs/product-audit.html` 取代
+> · 第 7 节起（Agent Harness、动作空间、RL）**从未实现**，作为方向留档
+> 想重启 harness 方向时从这里捡，但产品部分以当前文档为准。
+
+---
+
 # Vance v2 · Product Loop, Agent Harness, and Agentic RL Spec
 
 > Status: implementation-ready direction, 2026-08-25  

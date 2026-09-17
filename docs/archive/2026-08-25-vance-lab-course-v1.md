@@ -1,3 +1,9 @@
+> **归档 · 2026-09-16**
+> 状态：**已被 v2 取代**，不要按这份实现。
+> 当前版本：`docs/course/vance-lab-course-v2.md`（代码里的 `LabCourse.swift` 对应它）。
+
+---
+
 # Vance Lab · Gym License Level 1
 
 > Status: approved-for-build course manuscript v1.

@@ -20,6 +20,7 @@ import {
     DELIVERY_RULES,
     PLAN_RULES,
     renderMemories,
+    renderStyle,
     SAFETY_RULES,
 } from "./prompt";
 import type { Env as PlanEnv, PlanInput } from "./plan";
@@ -42,6 +43,86 @@ ${DELIVERY_RULES}
 ${SAFETY_RULES}
 
 ${PLAN_RULES}`;
+
+/**
+ * Voices the coach is allowed to speak in. The device names one, but an
+ * unknown id would be rejected upstream mid-session, so it falls back.
+ */
+const VOICES = new Set(["male-qn-jingying", "Chinese (Mandarin)_News_Anchor"]);
+const DEFAULT_VOICE = "male-qn-jingying";
+
+/** The live workout snapshot the device sends with `vance.session.configure`. */
+interface CoachState {
+    phase?: string;
+    exercise?: string;
+    prescription?: string;
+    setNumber?: number;
+    totalSets?: number;
+    venue?: string;
+    elapsedMinutes?: number;
+    targetMinutes?: number;
+}
+
+/**
+ * The coach cannot say "第 3 组还剩 2 次" unless it is told which set the user
+ * is on, so the snapshot is rendered into the instructions rather than left for
+ * the model to ask about.
+ */
+function renderState(state: CoachState): string {
+    const lines = [
+        state.phase && `阶段：${state.phase}`,
+        state.exercise && `当前动作：${state.exercise}`,
+        state.prescription && `处方：${state.prescription}`,
+        state.setNumber && state.totalSets
+            ? `进度：第 ${state.setNumber} 组 / 共 ${state.totalSets} 组`
+            : undefined,
+        state.venue && `场地：${state.venue}`,
+        state.elapsedMinutes !== undefined && state.targetMinutes !== undefined
+            ? `已练 ${state.elapsedMinutes} 分钟，目标 ${state.targetMinutes} 分钟`
+            : undefined,
+    ].filter(Boolean);
+
+    return lines.length > 0 ? `用户现在的状态：\n${lines.join("\n")}` : "";
+}
+
+/**
+ * The one place a session is configured, so the connect-time call and the
+ * device's later `vance.session.configure` cannot drift apart.
+ *
+ * `instructions` and `tools` are always built here from the Worker's own
+ * constants. The device chooses a voice, a tone and reports where it is in the
+ * workout; it never gets to supply the coach's rules.
+ */
+function sessionUpdate(options: {
+    memories: string[];
+    catalogue: string;
+    style?: string;
+    state?: CoachState;
+    voice?: string;
+}) {
+    const extras = [
+        renderMemories(options.memories),
+        renderStyle(options.style),
+        options.state ? renderState(options.state) : undefined,
+    ].filter(Boolean);
+
+    return {
+        type: "session.update",
+        session: {
+            modalities: ["text", "audio"],
+            instructions: [COACH_INSTRUCTIONS, ...extras].join("\n\n"),
+            voice:
+                options.voice && VOICES.has(options.voice)
+                    ? options.voice
+                    : DEFAULT_VOICE,
+            input_audio_format: "pcm16",
+            output_audio_format: "pcm16",
+            input_audio_transcription: { model: "asr-01" },
+            tools: [planFunction(options.catalogue)],
+            tool_choice: "auto",
+        },
+    };
+}
 
 /** Tool schema in the realtime API's function-calling shape. */
 function planFunction(catalogue: string) {
@@ -75,6 +156,33 @@ function planFunction(catalogue: string) {
             required: ["title", "items"],
         },
     };
+}
+
+/**
+ * The device's session payload, or `undefined` for anything else on the wire.
+ * Audio frames arrive as strings too, so this has to stay cheap: the prefix
+ * check runs before the parse.
+ */
+function readConfigure(
+    data: string
+): { voiceId?: string; style?: string; state?: CoachState; memories?: string[] } | undefined {
+    if (!data.includes("vance.session.configure")) return undefined;
+
+    try {
+        const parsed = JSON.parse(data) as {
+            type?: string;
+            session?: {
+                voiceId?: string;
+                style?: string;
+                state?: CoachState;
+                memories?: string[];
+            };
+        };
+        if (parsed.type !== "vance.session.configure") return undefined;
+        return parsed.session ?? {};
+    } catch {
+        return undefined;
+    }
 }
 
 export async function openRealtime(
@@ -134,23 +242,31 @@ export async function openRealtime(
 
     // Configure the session the moment we're connected. The device never sets
     // instructions or tools, so a compromised client can't rewrite the coach.
-    send(upstream, {
-        type: "session.update",
-        session: {
-            modalities: ["text", "audio"],
-            instructions:
-                `${COACH_INSTRUCTIONS}\n\n${renderMemories(memories)}`,
-            input_audio_format: "pcm16",
-            output_audio_format: "pcm16",
-            input_audio_transcription: { model: "asr-01" },
-            tools: [planFunction(catalogue)],
-            tool_choice: "auto",
-        },
-    });
+    send(upstream, sessionUpdate({ memories, catalogue }));
 
-    // Device → MiniMax. Audio frames dominate, so this stays a plain relay.
+    // Device → MiniMax. Audio frames dominate, so this stays a plain relay,
+    // except for `vance.session.configure`: that type is ours, not MiniMax's.
+    // Relayed as-is it reached the upstream, which answered "event type not
+    // found" — the error the user saw — and the workout snapshot it carried
+    // never reached the coach at all.
     server.addEventListener("message", (event) => {
+        const configure =
+            typeof event.data === "string" ? readConfigure(event.data) : undefined;
+
         try {
+            if (configure) {
+                send(
+                    upstream,
+                    sessionUpdate({
+                        memories: configure.memories ?? memories,
+                        catalogue,
+                        style: configure.style,
+                        state: configure.state,
+                        voice: configure.voiceId,
+                    })
+                );
+                return;
+            }
             upstream.send(event.data as string | ArrayBuffer);
         } catch {
             /* upstream gone; the close handler will tear the pair down */
@@ -167,11 +283,32 @@ export async function openRealtime(
 
         server.send(raw);
 
-        let parsed: { type?: string; name?: string; call_id?: string; arguments?: string };
+        let parsed: {
+            type?: string;
+            name?: string;
+            call_id?: string;
+            arguments?: string;
+            error?: { message?: string; code?: string; type?: string };
+        };
         try {
             parsed = JSON.parse(raw);
         } catch {
             return;
+        }
+
+        // Upstream rejections used to pass straight through to the device and
+        // vanish: the user saw the message, and there was no record on this
+        // side of what MiniMax had refused. A voice failure is unfixable
+        // without it, so every error frame is logged here.
+        if (parsed.type === "error") {
+            console.error(
+                "minimax realtime error",
+                JSON.stringify({
+                    message: parsed.error?.message,
+                    code: parsed.error?.code,
+                    errorType: parsed.error?.type,
+                })
+            );
         }
 
         if (

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LabLessonView: View {
     @Environment(LabProgress.self) private var progress
+    @Environment(PathProgress.self) private var pathProgress
+    @Environment(WorkoutSession.self) private var session
     let day: Int
     @Binding var path: [Route]
 
@@ -28,45 +30,39 @@ struct LabLessonView: View {
                 .tint(Theme.primary)
                 .padding(.horizontal, Theme.pagePadding)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    stepLabel
+            PageScroll(spacing: 18, topPadding: 24, bottomPadding: 20) {
+                stepLabel
 
-                    Text(step.title)
-                        .font(.system(size: 29, weight: .bold))
-                        .foregroundStyle(Theme.mainText)
-                        .fixedSize(horizontal: false, vertical: true)
+                Text(step.title)
+                    .font(.system(size: 29, weight: .bold))
+                    .foregroundStyle(Theme.mainText)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    Text(resolved(step.body))
-                        .font(.system(size: 17))
-                        .foregroundStyle(Theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                Text(resolved(step.body))
+                    .font(.system(size: 17))
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                    artwork
-                    bullets
-                    choices
-                    feedback
+                artwork
+                bullets
+                choices
+                feedback
 
-                    if step.kind == .tryIt || step.kind == .apply {
-                        LabSafetyNote()
-                    }
-
-                    if let note = step.note {
-                        HStack(alignment: .top, spacing: 9) {
-                            Image(systemName: "scribble.variable")
-                                .foregroundStyle(Theme.labBlue)
-                            Text(note)
-                                .font(Theme.body)
-                                .foregroundStyle(Theme.mainText)
-                        }
-                        .padding(.top, 2)
-                    }
+                if step.kind == .tryIt || step.kind == .apply {
+                    LabSafetyNote()
                 }
-                .padding(.horizontal, Theme.pagePadding)
-                .padding(.top, 24)
-                .padding(.bottom, 20)
+
+                if let note = step.note {
+                    HStack(alignment: .top, spacing: 9) {
+                        Image(systemName: "scribble.variable")
+                            .foregroundStyle(Theme.secondaryText)
+                        Text(note)
+                            .font(Theme.body)
+                            .foregroundStyle(Theme.mainText)
+                    }
+                    .padding(.top, 2)
+                }
             }
-            .scrollIndicators(.hidden)
         } bottom: {
             BottomBar {
                 PrimaryButton(
@@ -92,7 +88,7 @@ struct LabLessonView: View {
                 Text(step.kind.label)
                     .font(.system(size: 13, weight: .bold))
                     .tracking(0.6)
-                    .foregroundStyle(step.kind == .explain ? Theme.labBlue : Theme.primary)
+                    .foregroundStyle(step.kind == .explain ? Theme.mainText : Theme.primary)
             }
         }
     }
@@ -195,6 +191,12 @@ struct LabLessonView: View {
             progress.save(step: stepIndex, for: day)
         } else {
             progress.complete(day: day)
+            // The lesson is also a node, and the streak reads dates off the
+            // path — so it has to be stamped here, not backfilled next launch.
+            pathProgress.markComplete("u0-d\(day)")
+            // Finishing a lesson is what makes its answers real, so the coach
+            // learns them now rather than on the next launch.
+            session.absorbLabAnswers(progress)
             path.removeLast()
         }
     }

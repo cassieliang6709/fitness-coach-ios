@@ -192,8 +192,6 @@ final class WorkoutSession {
             script: isDemoMode || api != nil ? MockData.homeScript : [],
             onEffect: { [weak self] effect in self?.handle(effect) }
         )
-        // The home tab is read-and-type, not hands-busy — start on the keyboard.
-        daily.inputMode = .text
         configure(daily, phase: "planning")
     }
 
@@ -247,6 +245,28 @@ final class WorkoutSession {
         }
         thread.planHandler = { [weak self] wire in
             self?.receive(wire)
+        }
+    }
+
+    // MARK: - Lab answers
+
+    /// Folds whatever the lab has learned about this user into the coach's
+    /// memories and the weekly target.
+    ///
+    /// Called on launch as well as when a lesson finishes, so answers given
+    /// before this existed are picked up, and so re-running it is harmless —
+    /// every write underneath is an upsert keyed by a stable id.
+    func absorbLabAnswers(_ progress: LabProgress) {
+        for memory in LabMemories.derived(from: progress) {
+            store.upsertMemory(
+                id: memory.id,
+                category: memory.category,
+                text: memory.text,
+                sourceSessionID: nil
+            )
+        }
+        if let sessions = LabMemories.weeklySessions(from: progress) {
+            store.updateWeeklyTarget(sessions)
         }
     }
 
@@ -486,7 +506,11 @@ final class WorkoutSession {
 
         case .remember(let category, let text):
             store.upsertMemory(
-                id: "mem-\(category.rawValue)-\(abs(text.hashValue))",
+                // `hashValue` here meant the same sentence got a new id on
+                // every launch, so `upsertMemory` never found the row it was
+                // meant to update and inserted a copy instead — one injury
+                // repeated in the coach's prompt once per launch.
+                id: "mem-\(category.rawValue)-\(text.stableHash)",
                 category: category,
                 text: text,
                 sourceSessionID: record?.id

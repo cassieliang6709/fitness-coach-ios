@@ -83,6 +83,28 @@ struct ExerciseCatalogItem: Codable, Identifiable, Hashable {
     ]
 }
 
+extension ExerciseCatalogItem: ExerciseDisplayable {
+    var coachingSteps: [String] { steps }
+
+    /// The server rows have no reviewed artwork, so they all land on the
+    /// generic pose rather than each picking one at random.
+    var fallbackPose: MascotPose { .dumbbell }
+
+    /// The dataset grades nothing, and guessing a difficulty from the body
+    /// part would put a number on screen that nothing backs.
+    var difficulty: ExerciseLevel? { nil }
+
+    /// No prescription on this side — the id is at least something the user can
+    /// quote back when an exercise looks wrong.
+    var metadataLead: ExerciseMetadata {
+        ExerciseMetadata(symbol: "number", text: "动作 ID \(id)")
+    }
+
+    /// The server dataset carries no contraindications. Showing "none" would
+    /// read as cleared-for-everyone, which is not what an absent field means.
+    var contraindicationNote: String? { nil }
+}
+
 private extension String {
     var nonEmpty: String? {
         let value = trimmingCharacters(in: .whitespacesAndNewlines)

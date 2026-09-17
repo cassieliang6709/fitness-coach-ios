@@ -7,13 +7,13 @@ import UIKit
 /// mic has to infer from silence when the user is done, and that inference is
 /// what cut people off mid-thought. Holding removes the guess entirely.
 ///
-/// The gesture lives here and the visual state is passed down, so the drawing
-/// code stays free of recognizer lifecycle.
-struct PushToTalkButton: View {
+/// Written as a modifier rather than living inside the dial so the size of the
+/// target is the caller's decision. It used to be the dial's: on the coach
+/// pages a 96pt circle was the only thing that answered a press, and on the
+/// home bar it shrinks to a 44pt tap target — a small object to find without
+/// looking, which is exactly the situation this control exists for.
+private struct HoldToTalk: ViewModifier {
     @Bindable var thread: CoachThread
-    /// Diameter of the solid dial. The coach pages use the gym-sized default;
-    /// the home bar passes a tap-target-sized one so the tab bar still fits.
-    var diameter: CGFloat = 66
 
     /// How far the finger has to travel up before releasing discards the turn.
     private let cancelDistance: CGFloat = 60
@@ -21,8 +21,8 @@ struct PushToTalkButton: View {
     private var holding: Bool { thread.isHolding }
     private var willCancel: Bool { thread.isCancelingHold }
 
-    var body: some View {
-        PushToTalkDial(holding: holding, willCancel: willCancel, diameter: diameter)
+    func body(content: Content) -> some View {
+        content
             .gesture(
                 // `minimumDistance: 0` is what makes `onChanged` fire on touch
                 // down rather than on the first movement.
@@ -47,7 +47,7 @@ struct PushToTalkButton: View {
             .accessibilityHint("按住录音，松开发送，上滑取消")
             // Deliberately not `.disabled` while the coach replies: disabling a
             // view mid-gesture cancels the gesture, and the press is already a
-            // no-op in that state. The dial dims instead.
+            // no-op in that state. The surface dims instead.
             .opacity(thread.isBusy && !holding ? 0.45 : 1)
     }
 
@@ -74,79 +74,72 @@ struct PushToTalkButton: View {
     }
 }
 
-/// Pure visual. Knows nothing about speech — it renders two booleans.
-private struct PushToTalkDial: View {
-    let holding: Bool
-    let willCancel: Bool
-    let diameter: CGFloat
-
-    @State private var breathing = false
-
-    private var tint: Color { willCancel ? Theme.warning : Theme.primary }
-    /// Rings sit outside the dial, so the touch area is larger than the paint.
-    private var reach: CGFloat { diameter * 96 / 66 }
-
-    var body: some View {
-        ZStack {
-            if holding {
-                Circle()
-                    .fill(tint.opacity(0.14))
-                    .frame(width: reach, height: reach)
-                    .scaleEffect(breathing ? 1.08 : 0.92)
-                Circle()
-                    .fill(tint.opacity(0.18))
-                    .frame(width: reach * 0.85, height: reach * 0.85)
-                    .scaleEffect(breathing ? 1.05 : 0.95)
-            }
-
-            Circle()
-                .fill(holding ? tint : Theme.primary)
-                .frame(width: diameter, height: diameter)
-                .scaleEffect(holding && breathing ? 1.03 : 1)
-
-            Image(systemName: willCancel ? "xmark" : "mic.fill")
-                .font(.system(size: diameter * 0.36, weight: .medium))
-                .foregroundStyle(.white)
-        }
-        .frame(width: reach, height: reach)
-        .contentShape(Circle())
-        .animation(.easeOut(duration: 0.15), value: willCancel)
-        .onChange(of: holding) { _, isHolding in
-            if isHolding {
-                withAnimation(.easeInOut(duration: 1).repeatForever(autoreverses: true)) {
-                    breathing = true
-                }
-            } else {
-                withAnimation(.easeOut(duration: 0.2)) { breathing = false }
-            }
-        }
+extension View {
+    /// Makes this whole view the push-to-talk target.
+    func holdToTalk(_ thread: CoachThread) -> some View {
+        modifier(HoldToTalk(thread: thread))
     }
 }
 
-/// The hint above the button. Slide-to-cancel is only discoverable if it's
-/// spelled out while the finger is already down.
-struct PushToTalkHint: View {
-    let holding: Bool
-    let willCancel: Bool
-    let transcript: String
+/// The hold button beside the message field.
+///
+/// Its frame is a constant. Everything that reacts to the press — fill, glyph,
+/// the ring that grows outside it — is drawn inside a fixed 48pt box, because
+/// a view that resizes under a finger loses the drag that is holding it. The
+/// earlier full-width bar animated its own fill and sat under a status line
+/// that appeared on touch down, and between them the gesture restarted over
+/// and over: holding read as stuttering rather than recording.
+///
+/// The touch area is deliberately larger than the paint: `contentShape` covers
+/// the whole box including the padding, so the reachable target is 64pt while
+/// the button still looks like a button.
+struct HoldToTalkButton: View {
+    @Bindable var thread: CoachThread
+
+    private var holding: Bool { thread.isHolding }
+    private var willCancel: Bool { thread.isCancelingHold }
+    private var tint: Color { willCancel ? Theme.warning : Theme.primary }
 
     var body: some View {
-        if holding {
-            VStack(spacing: 4) {
-                Text(willCancel ? "松开取消" : "松开发送 · 上滑取消")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(willCancel ? Theme.warning : Theme.primary)
+        ZStack {
+            Circle()
+                .fill(holding ? tint : tint.opacity(0.12))
+                .frame(width: 48, height: 48)
 
-                if !transcript.isEmpty {
-                    Text(transcript)
-                        .font(Theme.body)
-                        .foregroundStyle(Theme.mainText)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                }
-            }
-            .transition(.opacity)
+            Image(systemName: glyph)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(holding ? .white : tint)
         }
+        .frame(width: 64, height: 64)
+        .contentShape(Rectangle())
+        .holdToTalk(thread)
+    }
+
+    private var glyph: String {
+        if willCancel { return "xmark" }
+        return holding ? "mic.fill" : "waveform"
+    }
+}
+
+/// The release-to-send overlay, shown over the page while a finger is down.
+///
+/// Feedback has to go somewhere that is not the bar: anything added inside the
+/// bar moves the button. Floating it above leaves the layout untouched.
+struct HoldToTalkOverlay: View {
+    let willCancel: Bool
+
+    var body: some View {
+        Text(willCancel ? "松开取消" : "松开发送 · 上滑取消")
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .frame(height: 40)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(willCancel ? Theme.warning : Theme.primary)
+            )
+            .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
+            .transition(.opacity)
     }
 }
 

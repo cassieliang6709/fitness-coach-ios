@@ -24,6 +24,17 @@ struct RealtimeCoachPanel: View {
                     .padding(.bottom, 12)
             }
 
+            // The turn was refused but the session is alive, so this reads as a
+            // note beside a working input rather than replacing the status with
+            // a failure the user cannot act on.
+            if let issue = session.turnIssue {
+                Label(issue, systemImage: "exclamationmark.circle")
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.secondaryText)
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.bottom, 12)
+            }
+
             transcript
                 .frame(maxHeight: .infinity)
                 .layoutPriority(1)

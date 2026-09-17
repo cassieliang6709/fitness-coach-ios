@@ -9,13 +9,15 @@ struct PrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
+                // A faded orange fill cannot carry white text, so the disabled
+                // state keeps a readable label on a neutral surface instead.
+                .foregroundStyle(enabled ? .white : Theme.secondaryText)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-                        .fill(enabled ? Theme.primary : Theme.primary.opacity(0.4))
+                        .fill(enabled ? Theme.primary : Theme.border)
                 )
         }
         .buttonStyle(.plain)

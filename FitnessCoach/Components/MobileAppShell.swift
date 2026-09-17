@@ -33,6 +33,38 @@ extension MobileAppShell where Bottom == EmptyView {
     }
 }
 
+/// Scrolling body for a page inside `MobileAppShell`.
+///
+/// Content shorter than the container is laid out inside the container's own
+/// height, so `placement` decides where the slack goes. A list belongs under
+/// the header it was introduced by, so `.top` is the default; `.center` suits a
+/// page with no list to read down, such as an intro. Content taller than the
+/// container exceeds `minHeight` and scrolls either way.
+struct PageScroll<Content: View>: View {
+    var placement: Alignment = .top
+    var alignment: HorizontalAlignment = .leading
+    var spacing: CGFloat = Theme.cardSpacing
+    var topPadding: CGFloat = 16
+    var bottomPadding: CGFloat = 16
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: alignment, spacing: spacing) {
+                    content
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.top, topPadding)
+                .padding(.bottom, bottomPadding)
+                .frame(minHeight: geometry.size.height, alignment: placement)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+}
+
 /// Bottom container for the page's one strong action.
 struct BottomBar<Content: View>: View {
     @ViewBuilder var content: Content

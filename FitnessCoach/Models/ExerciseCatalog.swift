@@ -114,6 +114,46 @@ enum ExerciseEquipment: String, CaseIterable, Identifiable, Hashable {
 /// One reusable movement definition. A workout prescription (sets, reps and
 /// weight) remains in `Exercise`; this type owns stable coaching and safety
 /// knowledge shared by the library and future plan generation.
+/// The chip shown beside the equipment label on an exercise card.
+struct ExerciseMetadata: Hashable {
+    let symbol: String
+    let text: String
+}
+
+/// Everything a screen needs in order to show an exercise, whatever it came
+/// from.
+///
+/// There are two exercise models and neither can replace the other: the
+/// bundled `ExerciseDefinition` carries the contraindications and
+/// prescriptions the app plans with offline, while the server's
+/// `ExerciseCatalogItem` carries a catalogue far larger than the app can ship.
+/// What the *views* need from them is the same, and writing that out twice is
+/// what produced five near-identical cards — so changing how an exercise looks
+/// meant changing it in five places, and it only ever got changed in some.
+///
+/// The properties that differ between the two sources are part of the protocol
+/// rather than hidden behind a branch in each view: a server row has no
+/// difficulty and knows no contraindications, and saying so once here is what
+/// lets one card render both.
+protocol ExerciseDisplayable: Identifiable, Hashable {
+    var id: String { get }
+    var displayName: String { get }
+    /// Empty when there is no separate English name worth a second line.
+    var englishName: String { get }
+    var muscleLabel: String { get }
+    var equipmentLabel: String { get }
+    /// How to perform it, one instruction per step. May be empty.
+    var coachingSteps: [String] { get }
+    /// Used when no reviewed artwork has been generated for this id.
+    var fallbackPose: MascotPose { get }
+    /// Nil for sources that do not grade difficulty. Named apart from
+    /// `ExerciseDefinition.level`, which is non-optional and cannot satisfy it.
+    var difficulty: ExerciseLevel? { get }
+    var metadataLead: ExerciseMetadata { get }
+    /// Nil when nothing is contraindicated, or when the source cannot know.
+    var contraindicationNote: String? { get }
+}
+
 struct ExerciseDefinition: Identifiable, Hashable {
     let id: String
     let name: String
@@ -144,6 +184,25 @@ struct ExerciseDefinition: Identifiable, Hashable {
     func isAvailable(for profile: UserProfile) -> Bool {
         supportedVenues.contains(profile.venue)
             && contraindications.isDisjoint(with: Set(profile.conditions))
+    }
+}
+
+extension ExerciseDefinition: ExerciseDisplayable {
+    var displayName: String { name }
+    var coachingSteps: [String] { coachingTips }
+    var fallbackPose: MascotPose { mascotPose }
+    var difficulty: ExerciseLevel? { level }
+
+    /// The bundled rows carry a prescription, which is the more useful thing to
+    /// show than an identifier.
+    var metadataLead: ExerciseMetadata {
+        ExerciseMetadata(symbol: "repeat", text: prescription)
+    }
+
+    var contraindicationNote: String? {
+        guard !contraindications.isEmpty else { return nil }
+        return "以下部位不适时不推荐："
+            + contraindications.map(\.label).sorted().joined(separator: "、")
     }
 }
 

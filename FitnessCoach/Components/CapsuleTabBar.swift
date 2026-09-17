@@ -1,29 +1,30 @@
 import SwiftUI
 
-/// The app's four homes: learn, train, talk to the coach, or explore movements.
+/// The app's two homes, split by time rather than by feature.
+///
+/// 今天 is what you open standing in front of a rack; 我的计划 is what you open
+/// sitting down. The previous three tabs (对话 / 路径 / 抽动作) were three
+/// features, and two of them answered the same question — "what do I do now" —
+/// which is why the bar never told you where to go. 对话 became the voice bar
+/// inside a workout, 抽动作 became the recommendation grid on 今天, and 路径
+/// became three lessons filed under 我的计划.
 enum HomeTab: String, CaseIterable, Identifiable, Hashable {
-    case chat
-    case plan
-    case lab
-    case learn
+    case today
+    case plans
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .chat: return "对话"
-        case .plan: return "我的计划"
-        case .lab: return "实验室"
-        case .learn: return "抽动作"
+        case .today: return "今天"
+        case .plans: return "我的计划"
         }
     }
 
     var symbol: String {
         switch self {
-        case .chat: return "bubble.left.and.bubble.right.fill"
-        case .plan: return "checklist"
-        case .lab: return "flask.fill"
-        case .learn: return "rectangle.stack.fill"
+        case .today: return "flame.fill"
+        case .plans: return "list.bullet.rectangle.fill"
         }
     }
 }
@@ -60,19 +61,24 @@ struct CapsuleTabBar: View {
         .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
     }
 
+    /// `minWidth` rather than `maxWidth: .infinity`: the bar stays a compact
+    /// floating pill instead of stretching edge to edge, but both halves are
+    /// the same width. Sized by their own labels the pill changed width as it
+    /// slid, which read as two controls rather than one.
     @ViewBuilder
     private func segment(for tab: HomeTab) -> some View {
         let active: Bool = selection == tab
         let tint: Color = active ? .white : Theme.secondaryText
 
-        HStack(spacing: 4) {
+        HStack(spacing: 5) {
             Image(systemName: tab.symbol)
                 .font(.system(size: 13, weight: .semibold))
             Text(tab.label)
                 .font(.system(size: 15, weight: .semibold))
         }
         .foregroundStyle(tint)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
+        .frame(minWidth: 108)
         .frame(height: Theme.tapTarget)
         .background {
             if active {
@@ -86,6 +92,6 @@ struct CapsuleTabBar: View {
 }
 
 #Preview {
-    @Previewable @State var tab = HomeTab.chat
+    @Previewable @State var tab = HomeTab.today
     return CapsuleTabBar(selection: $tab).padding()
 }

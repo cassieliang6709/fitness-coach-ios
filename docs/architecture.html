@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vance · 技术文档</title>
+<style>
+  :root{
+    --orange:#F4511E; --orange-soft:#FFF1EC; --orange-line:#FFD3C4;
+    --ink:#1A1A1A; --ink-2:#5A5A5A; --ink-3:#8E8E8E;
+    --bg:#FFFFFF; --card:#F7F7F7; --line:#E6E6E6;
+    --green:#16A34A; --green-soft:#EAF7EF;
+    --blue:#2563EB; --blue-soft:#EAF0FE;
+    --amber:#B45309; --amber-soft:#FEF3E2;
+    --red:#DC2626; --red-soft:#FEECEC;
+    --radius:14px;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.7;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 28px 120px}
+
+  nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);
+    backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}
+  nav .inner{max-width:1080px;margin:0 auto;padding:0 28px;display:flex;gap:4px;overflow-x:auto}
+  nav a{flex:none;padding:14px 12px;font-size:13.5px;color:var(--ink-2);
+    text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+  nav a:hover{color:var(--orange)}
+  nav a.on{color:var(--orange);border-bottom-color:var(--orange);font-weight:600}
+
+  header{padding:64px 0 40px}
+  .eyebrow{display:inline-block;font-size:12px;letter-spacing:.14em;font-weight:700;
+    color:var(--orange);background:var(--orange-soft);padding:5px 12px;border-radius:99px;margin-bottom:18px}
+  h1{font-size:40px;line-height:1.25;margin:0 0 14px;letter-spacing:-.02em}
+  .lede{font-size:17px;color:var(--ink-2);max-width:64ch;margin:0}
+
+  section{padding-top:64px;scroll-margin-top:60px}
+  h2{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);
+    margin:0 0 6px;font-weight:700}
+  h3{font-size:26px;margin:0 0 16px;letter-spacing:-.01em}
+  h4{font-size:16px;margin:28px 0 8px}
+  p{margin:0 0 14px;max-width:74ch}
+  .muted{color:var(--ink-2)}
+  code{font-family:var(--mono);font-size:.88em;background:var(--card);padding:1px 5px;border-radius:5px}
+  pre{background:var(--card);border-radius:var(--radius);padding:18px 20px;overflow-x:auto;
+    font-family:var(--mono);font-size:13px;line-height:1.65;margin:18px 0}
+  pre .c{color:var(--ink-3)}
+  pre .k{color:var(--orange)}
+
+  table{width:100%;border-collapse:collapse;margin:20px 0;font-size:14.5px}
+  th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);
+    border-bottom:1px solid var(--line);padding:0 12px 8px 0;font-weight:700}
+  td{padding:11px 12px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.w{width:20%}
+  td.n{width:12%;font-family:var(--mono);font-size:13px;color:var(--ink-2)}
+
+  .callout{border-left:3px solid var(--orange);background:var(--orange-soft);
+    padding:18px 22px;border-radius:0 var(--radius) var(--radius) 0;margin:24px 0}
+  .callout.warn{border-left-color:var(--red);background:var(--red-soft)}
+  .callout.note{border-left-color:var(--blue);background:var(--blue-soft)}
+  .callout p:last-child{margin-bottom:0}
+  .callout .k{font-weight:700}
+
+  .grid{display:flex;gap:14px;flex-wrap:wrap;margin:20px 0}
+  .box{flex:1;min-width:220px;background:var(--card);border-radius:var(--radius);padding:16px 18px}
+  .box .t{font-weight:700;font-size:14.5px;margin-bottom:4px}
+  .box .d{font-size:13px;color:var(--ink-2)}
+  .box .n{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+
+  .bar{display:flex;align-items:center;gap:12px;margin:8px 0;font-size:13.5px}
+  .bar .lbl{width:200px;flex:none;font-family:var(--mono);font-size:12.5px}
+  .bar .track{flex:1;height:8px;background:var(--card);border-radius:99px;overflow:hidden}
+  .bar .fill{height:100%;background:var(--orange);border-radius:99px}
+  .bar .num{width:60px;text-align:right;color:var(--ink-3);font-size:12.5px}
+
+  .debt{display:flex;gap:12px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--line)}
+  .debt:last-child{border-bottom:none}
+  .debt .i{width:26px;height:26px;flex:none;border-radius:50%;background:var(--amber-soft);
+    color:var(--amber);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .debt .b{font-size:14.5px}
+  .debt .b .d{color:var(--ink-2);font-size:13.5px;margin-top:2px}
+
+  hr{border:none;border-top:1px solid var(--line);margin:56px 0 0}
+  footer{padding:36px 0 0;font-size:13px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+
+<nav><div class="inner">
+  <a href="#stack" class="on">技术栈</a>
+  <a href="#repo">结构</a>
+  <a href="#route">导航</a>
+  <a href="#state">状态</a>
+  <a href="#data">数据</a>
+  <a href="#memory">记忆管线</a>
+  <a href="#backend">后端</a>
+  <a href="#build">构建测试</a>
+  <a href="#debt">技术债</a>
+</div></nav>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">技术文档 · 2026-09-03 · local/vance-lab-latest-20260827</span>
+  <h1>Vance / 健身搭子</h1>
+  <p class="lede">
+    一个 AI 健身教练 iOS 应用：把「一次只亮一个节点」的路径、
+    能记住你身体状况的长期记忆、和逐组带练的语音陪练，串成一条线。
+  </p>
+</header>
+
+<!-- ============ stack ============ -->
+<section id="stack">
+  <h2>01</h2>
+  <h3>技术栈</h3>
+  <table>
+    <tr><th class="w">层</th><th class="w">选型</th><th>备注</th></tr>
+    <tr><td>UI</td><td>SwiftUI，iOS 17.0+</td><td>仅 iPhone、仅竖屏、强制 Light</td></tr>
+    <tr><td>状态</td><td>Observation（<code>@Observable</code>）</td><td>全部 <code>@MainActor</code>，不用 Combine</td></tr>
+    <tr><td>持久化</td><td>SwiftData + UserDefaults</td><td>4 张表 / 6 个 key</td></tr>
+    <tr><td>工程文件</td><td><b>xcodegen</b></td><td><code>project.yml</code> 是唯一真相，<code>.xcodeproj</code> 是产物</td></tr>
+    <tr><td>后端</td><td>Cloudflare Workers（TS）</td><td><code>fitness-coach-api</code>，自己的账号</td></tr>
+    <tr><td>文字模型</td><td>DeepSeek</td><td>走 Worker，端上不持有 key</td></tr>
+    <tr><td>语音模型</td><td>MiniMax realtime</td><td>同上</td></tr>
+    <tr><td>测试</td><td>XCUITest，21 例（5 skipped）</td><td><b>没有单元测试 target</b></td></tr>
+  </table>
+  <p class="muted">代码量：Swift ~15,200 行 · Worker ~1,750 行。</p>
+</section>
+
+<!-- ============ repo ============ -->
+<section id="repo">
+  <h2>02</h2>
+  <h3>仓库结构</h3>
+<pre>FitnessCoach/
+  <span class="k">App/</span>            入口、路由、日志
+  <span class="k">Screens/</span>        19 个整屏视图
+  <span class="k">Components/</span>     23 个可复用视图
+  <span class="k">Models/</span>         纯数据：动作库、课程、路径、知识库、统计
+  <span class="k">State/</span>          4 个状态对象
+  <span class="k">Persistence/</span>    SwiftData 表与仓储
+  <span class="k">Networking/</span>     Worker 客户端与线格式
+  <span class="k">Realtime/</span>       语音陪练（WebSocket + AVAudioEngine）
+  <span class="k">Speech/</span>         设备端语音识别
+  <span class="k">DesignSystem/</span>   Theme
+backend/worker/   Cloudflare Worker
+docs/             <span class="k">README.md</span> 是索引。当前文档在根层，
+                  guides/ course/ references/ 分类，archive/ 是过期件</pre>
+
+  <h4>最大的三个文件，也是最该拆的三个</h4>
+  <div class="bar"><div class="lbl">HomeView.swift</div>
+    <div class="track"><div class="fill" style="width:100%"></div></div><div class="num">996</div></div>
+  <div class="bar"><div class="lbl">WorkoutSession.swift</div>
+    <div class="track"><div class="fill" style="width:85%"></div></div><div class="num">851</div></div>
+  <div class="bar"><div class="lbl">CoachThread.swift</div>
+    <div class="track"><div class="fill" style="width:71%"></div></div><div class="num">708</div></div>
+</section>
+
+<!-- ============ route ============ -->
+<section id="route">
+  <h2>03</h2>
+  <h3>导航</h3>
+  <p>
+    <code>Route</code> 是一个 enum，<b>每个 case 和一个 URL 路径一一对应</b>，
+    由 <code>NavigationStack(path:)</code> 驱动。
+  </p>
+<pre><span class="k">enum</span> Route: Hashable {
+    <span class="k">case</span> home, plans, exerciseLibrary
+    <span class="k">case</span> exerciseDetail(String)      <span class="c">// /exercises/&lt;id&gt;</span>
+    <span class="k">case</span> labLesson(Int)              <span class="c">// /lab/&lt;1...6&gt;</span>
+    <span class="k">case</span> finalLab, labLicense        <span class="c">// /lab/final, /lab/license</span>
+    <span class="k">case</span> knowledge(String)           <span class="c">// /path/knowledge/&lt;id&gt;</span>
+    <span class="k">case</span> restNode(String)            <span class="c">// /path/rest/&lt;id&gt;</span>
+    <span class="k">case</span> trainingNode(String)        <span class="c">// /path/train/&lt;id&gt;</span>
+    <span class="k">case</span> weekReview                  <span class="c">// /path/review</span>
+    <span class="k">case</span> legDay, strength, cardio, review
+}</pre>
+
+  <div class="callout">
+    <p><span class="k">一个约定：</span><code>Route.opening(_ node: PathNode)</code> 是
+      <b>唯一</b>知道「一个路径节点点开是哪个屏幕」的地方。</p>
+    <p>之前路径页和首页各有一份 switch，已经在 Day 7 上分叉过——路径页给你结业证书，
+      首页那个大按钮把你重新塞回第 7 课。</p>
+  </div>
+
+  <p class="muted">
+    DEBUG 下 <code>-route /path/review</code> 可以直接深链到任意屏幕，用于截图和手测。
+  </p>
+</section>
+
+<!-- ============ state ============ -->
+<section id="state">
+  <h2>04</h2>
+  <h3>状态：四个对象，职责不重叠</h3>
+  <div class="grid">
+    <div class="box"><div class="t">WorkoutSession</div>
+      <div class="d">训练状态机：计划 → 力量（组/次/重量/休息）→ 有氧 → 复盘。持有三个 CoachThread。</div>
+      <div class="n">内存 · 851 行</div></div>
+    <div class="box"><div class="t">CoachThread</div>
+      <div class="d">一条对话的消息队列、串行化的模型调用、工具回调。</div>
+      <div class="n">内存 · 708 行</div></div>
+    <div class="box"><div class="t">LabProgress</div>
+      <div class="d">第 0 单元七节课：完成了哪几天、每题选了什么。</div>
+      <div class="n">UserDefaults</div></div>
+    <div class="box"><div class="t">PathProgress</div>
+      <div class="d">路径节点 → 完成日期。</div>
+      <div class="n">UserDefaults</div></div>
+  </div>
+
+  <div class="callout">
+    <p><span class="k">为什么 PathProgress 存日期而不是布尔值：</span>
+      连胜必须知道「哪天」，而且必须让<b>休息节点和一小时深蹲等值</b>。
+      这是把 Duolingo 的连胜搬进健身应用、又不制造过度训练的关键。</p>
+    <p>历史遗留的已完成课程回填成 <code>.distantPast</code> 并排除在连胜之外：
+      日期本来就无从得知，编一个更糟。</p>
+  </div>
+</section>
+
+<!-- ============ data ============ -->
+<section id="data">
+  <h2>05</h2>
+  <h3>数据</h3>
+
+  <h4>SwiftData · 4 张表</h4>
+  <table>
+    <tr><th class="w">表</th><th>说明</th></tr>
+    <tr><td><code>MemoryRecord</code></td>
+      <td>id(unique) / category / text / active / createdAt / sourceSessionID</td></tr>
+    <tr><td><code>ProfileRecord</code></td>
+      <td>单行，id = <code>"me"</code>。<b>它的存在本身 = 已完成引导</b></td></tr>
+    <tr><td><code>SessionRecord</code></td>
+      <td>一次训练。<code>endedAt</code> 非空才算完成；<code>planID == "leg-day"</code>
+        是示例数据，不计入真实历史</td></tr>
+    <tr><td><code>SetLogRecord</code></td>
+      <td>一组。「用户到底做了什么」的唯一真相，级联挂在 SessionRecord 下</td></tr>
+  </table>
+  <p><code>WorkoutStore</code> 是唯一的仓储入口。</p>
+
+  <h4>UserDefaults · 6 个 key</h4>
+<pre>vance.lab.completed-days
+vance.lab.lesson-steps
+vance.lab.answers
+vance.lab.personal-plan
+vance.lab.weekly-plan
+vance.path.completed</pre>
+
+  <div class="callout warn">
+    <p><span class="k">坑：<code>simctl uninstall</code> 清不掉这些。</span>
+      <code>cfprefsd</code> 缓存了 preferences domain，会重新灌进新容器。
+      只有这条有效：</p>
+    <p><code>xcrun simctl spawn &lt;udid&gt; defaults delete com.cassie.fitnesscoach</code></p>
+  </div>
+</section>
+
+<!-- ============ memory ============ -->
+<section id="memory">
+  <h2>06</h2>
+  <h3>记忆管线</h3>
+  <p>「AI 记住你」不是话术，是这条管线：</p>
+<pre><span class="k">写入</span>
+├── 欢迎流程     UserProfile.seedMemories        目标 / 场地 / 伤病
+├── 实验室答案   LabMemories.derived(from:)      无条件 + 按选项条件映射
+├── 知识节点     article.hook.memoryText         读完写一条给教练的指令
+├── 手写         ProfileSheet 输入框             id 前缀 "user-"
+└── 模型工具     remember  ──▶  upsertMemory
+                       │
+                       ▼
+                 <span class="k">MemoryRecord</span> (active)
+                       │
+<span class="k">读出</span>                   ▼
+└── 每次请求     renderMemories(memories)  ──▶  拼进 system prompt</pre>
+
+  <div class="callout note">
+    <p><span class="k">两个刻意的设计：</span></p>
+    <p><b>1. <code>LabMemories</code> 的条件映射带 DEBUG 断言。</b>
+      它用字符串和 <code>LabCourse</code> 里的选项标题耦合。课程改了文案而映射没跟着改，
+      断言会在 Debug 下直接崩，而不是安静地少记一条。</p>
+    <p><b>2. 空记忆必须出声。</b> <code>renderMemories</code> 在没有记忆时会明说
+      「暂无长期记忆」——不说的话，模型会自己给用户编一段历史。</p>
+  </div>
+
+  <p class="muted">
+    硬约束：<code>MemoryChip</code> 是 <code>lineLimit(1)</code> +
+    <code>minimumScaleFactor(0.85)</code>，记忆文案超过 ~14 个字会溢出。
+  </p>
+</section>
+
+<!-- ============ backend ============ -->
+<section id="backend">
+  <h2>07</h2>
+  <h3>后端</h3>
+  <p>单个 Worker，8 条路由：</p>
+  <table>
+    <tr><th class="w">路由</th><th>干什么</th></tr>
+    <tr><td class="n">/health</td><td></td></tr>
+    <tr><td class="n">/coach/turn</td><td>文字教练一轮（DeepSeek），带工具</td></tr>
+    <tr><td class="n">/speech</td><td>语音转写</td></tr>
+    <tr><td class="n">/realtime</td><td>语音陪练网关（MiniMax）</td></tr>
+    <tr><td class="n">/vision/equipment<br>/…/confirm</td><td>拍照识别健身房器械</td></tr>
+    <tr><td class="n">/exercises</td><td>动作库</td></tr>
+    <tr><td class="n">/plan</td><td>当前计划的读写</td></tr>
+  </table>
+  <p>四个工具：<code>adjust_weight</code>、<code>swap_exercise</code>、
+     <code>remember</code>、<code>generate_plan</code>。</p>
+
+  <div class="callout">
+    <p><span class="k"><code>prompt.ts</code> 是两个频道共享的规则</span>（文字 DeepSeek / 语音 MiniMax）。</p>
+    <p>它们曾各持一份副本并且已经漂移——语音那份丢了「动作和已记录的伤病冲突就必须替换」这条。
+      凡是「不管用户怎么说话都该成立」的规则，都放这里。</p>
+  </div>
+
+  <div class="callout warn">
+    <p><span class="k"><code>validatePlan</code> 不懂禁忌。</span>
+      它挡得住空标题、瞎编的 exercise id、离谱的组数，但一个深蹲对<b>这个</b>膝盖不好，
+      服务端查不出来。所以禁忌那条规则是唯一没有服务端兜底的，只能靠 prompt。</p>
+  </div>
+
+  <h4>密钥边界</h4>
+  <table>
+    <tr><td class="w">端上</td><td><code>Secrets.xcconfig</code>（已 gitignore，<b>绝不提交</b>），
+      经 Info.plist 注入 <code>COACH_API_HOST</code> 等四个值</td></tr>
+    <tr><td>服务端</td><td><code>wrangler secret put &lt;NAME&gt;</code>。
+      <code>wrangler.jsonc</code> 里写的一切都是公开的</td></tr>
+    <tr><td>模型 key</td><td><b>永远不进 app</b>：反编译就能拿到，而且烧的是别人的额度</td></tr>
+  </table>
+</section>
+
+<!-- ============ build ============ -->
+<section id="build">
+  <h2>08</h2>
+  <h3>构建与测试</h3>
+<pre><span class="c"># 加了新 Swift 文件？必须先跑这个，否则它根本不在编译里</span>
+xcodegen generate
+
+xcodebuild build -project FitnessCoach.xcodeproj -scheme FitnessCoach \
+  -destination 'platform=iOS Simulator,id=&lt;UDID&gt;'
+
+<span class="c"># build ≠ install。装了才是新的：</span>
+xcrun simctl install &lt;UDID&gt; &lt;DerivedData&gt;/Build/Products/Debug-iphonesimulator/FitnessCoach.app
+xcrun simctl launch  &lt;UDID&gt; com.cassie.fitnesscoach -onboarded 1
+
+<span class="c"># 跑测试前先清 defaults，否则手测留下的状态会污染 -uitest</span>
+xcrun simctl spawn &lt;UDID&gt; defaults delete com.cassie.fitnesscoach
+xcodebuild test -project FitnessCoach.xcodeproj -scheme FitnessCoach \
+  -destination 'platform=iOS Simulator,id=&lt;UDID&gt;'</pre>
+
+  <h4>启动参数</h4>
+  <table>
+    <tr><th class="w">参数</th><th>效果</th></tr>
+    <tr><td class="n">-uitest</td><td>内存库 + 清空 lab/path 的 UserDefaults</td></tr>
+    <tr><td class="n">-onboarded</td><td>内存库 + 种一份演示档案，跳过引导</td></tr>
+    <tr><td class="n">-demo</td><td>同上，并使用示例训练数据</td></tr>
+    <tr><td class="n">-route &lt;path&gt;</td><td>DEBUG：直接深链到某屏</td></tr>
+    <tr><td class="n">-live-*-fixture</td><td>DEBUG：内存档案 + 真实的 Worker/Gateway 客户端</td></tr>
+  </table>
+
+  <p class="muted">
+    注意：<code>-onboarded</code> / <code>-demo</code> 用的是<b>内存库</b>，
+    所以深链进去看到的计划是空的——那是预期，不是 bug。
+  </p>
+</section>
+
+<!-- ============ debt ============ -->
+<section id="debt">
+  <h2>09</h2>
+  <h3>已知技术债</h3>
+
+  <div class="debt"><div class="i">1</div><div class="b">
+    <b><code>HomeView.swift</code> 996 行装了四个 tab</b>
+    <div class="d">任何导航改动都撞在这一个文件上。</div></div></div>
+
+  <div class="debt"><div class="i">2</div><div class="b">
+    <b>没有单元测试 target</b>
+    <div class="d">所有验证靠 21 个 XCUITest，跑一遍约 6 分钟。像 <code>LabMemories</code>
+      的映射这种纯逻辑，只能靠 DEBUG 断言兜。</div></div></div>
+
+  <div class="debt"><div class="i">3</div><div class="b">
+    <b>计划和路径节点没有绑定</b>
+    <div class="d">两个训练节点拿到的是同一份「今天的计划」。</div></div></div>
+
+  <div class="debt"><div class="i">4</div><div class="b">
+    <b>空状态文案不诚实</b>
+    <div class="d">计划为空时仍写「已连接你的动作库 · 0 个库内动作」。</div></div></div>
+
+  <div class="debt"><div class="i">5</div><div class="b">
+    <b><code>Vance_Coach_Gateway_Handoff_20260802/</code> 容易混</b>
+    <div class="d">那是队友那套 ECS 后端的交接件，和本仓库的 Worker 是两套东西。</div></div></div>
+</section>
+
+<hr>
+<footer>
+  Vance / 健身搭子 · 技术文档 · 2026-09-03 ·
+  配套：<code>docs/product-audit.html</code> · <code>docs/ui-mockup.html</code> · <code>docs/README.md</code>
+</footer>
+
+</div>
+
+<script>
+  const links = [...document.querySelectorAll('nav a')];
+  const secs  = links.map(a => document.querySelector(a.getAttribute('href')));
+  const onScroll = () => {
+    const y = window.scrollY + 90;
+    let i = 0;
+    secs.forEach((s, n) => { if (s && s.offsetTop <= y) i = n; });
+    links.forEach((a, n) => a.classList.toggle('on', n === i));
+  };
+  document.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+</script>
+</body>
+</html>

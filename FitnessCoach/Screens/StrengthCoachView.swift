@@ -89,7 +89,7 @@ struct StrengthCoachView: View {
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if session.usesDemoData {
-                WorkoutInputBar(thread: session.strength) {
+                CoachInputBar(thread: session.strength) {
                     confirmEnd = true
                 }
             } else {

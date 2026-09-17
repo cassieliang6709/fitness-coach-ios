@@ -201,12 +201,10 @@ final class SpeechRecognizer {
 
     // MARK: - Internals
 
+    private static let claimID = "speech-recognizer"
+
     private func configureSession() throws {
-        let session = AVAudioSession.sharedInstance()
-        // .duckOthers so the user's workout music dips instead of stopping.
-        try session.setCategory(
-            .playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
-        try session.setActive(true, options: .notifyOthersOnDeactivation)
+        try AudioSession.claim(Self.claimID, .dictation)
     }
 
     /// Ends the attempt without a transcript, keeping `availability` intact so
@@ -297,9 +295,9 @@ final class SpeechRecognizer {
         task?.cancel()
         task = nil
 
-        // Hand audio back so music resumes at full volume.
-        try? AVAudioSession.sharedInstance().setActive(
-            false, options: .notifyOthersOnDeactivation)
+        // Hand audio back so music resumes at full volume — unless the
+        // realtime engine or a playing reply still needs it.
+        AudioSession.release(Self.claimID)
     }
 }
 

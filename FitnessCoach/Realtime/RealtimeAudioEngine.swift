@@ -57,6 +57,8 @@ final class RealtimeAudioEngine {
         return scheduledBuffers > 0
     }
 
+    private static let claimID = "realtime-audio-engine"
+
     // MARK: - Lifecycle
 
     /// Configures the audio session and starts the engine with playback live and
@@ -64,27 +66,8 @@ final class RealtimeAudioEngine {
     func start() throws {
         guard !isRunning else { return }
 
-        let session = AVAudioSession.sharedInstance()
         do {
-            // The simulator's `voiceChat` I/O unit can expose a zero-Hz input
-            // even after microphone permission is granted. Use its stable
-            // regular record/playback route; physical devices retain the
-            // echo-cancelled voice-chat path below.
-            #if targetEnvironment(simulator)
-            try session.setCategory(
-                .playAndRecord,
-                mode: .default,
-                options: [.defaultToSpeaker])
-            #else
-            // .voiceChat gives a physical device an echo-cancelled input path
-            // and routes to the speaker rather than the earpiece.
-            try session.setCategory(
-                .playAndRecord,
-                mode: .voiceChat,
-                options: [.defaultToSpeaker, .allowBluetooth])
-            try session.setPreferredSampleRate(RealtimeWire.sampleRate)
-            #endif
-            try session.setActive(true, options: [])
+            try AudioSession.claim(Self.claimID, .duplex)
         } catch {
             throw Failure.sessionUnavailable(error.localizedDescription)
         }
@@ -122,8 +105,9 @@ final class RealtimeAudioEngine {
         engine.stop()
         if isRunning {
             engine.detach(player)
-            try? AVAudioSession.sharedInstance().setActive(
-                false, options: [.notifyOthersOnDeactivation])
+            // Dictation or a playing reply may still need the session; only
+            // this claim goes.
+            AudioSession.release(Self.claimID)
         }
         isRunning = false
     }

@@ -23,23 +23,14 @@ struct WelcomeView: View {
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.bottom, 18)
 
-            // The intro has no list to scroll, so it centres in the page
-            // instead of stacking against the header with dead space below.
-            if step == 0 {
-                intro
-                    .padding(.horizontal, Theme.pagePadding)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.cardSpacing) {
-                        content
-                    }
-                    .padding(.horizontal, Theme.pagePadding)
-                    .padding(.bottom, 16)
+            PageScroll(
+                placement: step == 0 ? .center : .top,
+                spacing: step == 0 ? 18 : Theme.cardSpacing
+            ) {
+                content
                     // A fresh identity per step so the fade runs on every change.
                     .id(step)
                     .transition(.opacity.combined(with: .offset(y: 8)))
-                }
             }
         } bottom: {
             BottomBar {
@@ -73,6 +64,7 @@ struct WelcomeView: View {
     @ViewBuilder
     private var content: some View {
         switch step {
+        case 0: intro
         case 1: goalStep
         case 2: venueStep
         case 3: conditionStep
@@ -80,16 +72,13 @@ struct WelcomeView: View {
         }
     }
 
+    // `PageScroll` centres the whole block, so the intro no longer pads itself
+    // out with spacers to escape the header.
     private var intro: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Spacer(minLength: 0)
-
-            HStack {
-                Spacer()
-                Mascot(pose: .wave, size: 168)
-                Spacer()
-            }
-            .padding(.bottom, 12)
+            Mascot(pose: .wave, size: 168)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 12)
 
             ForEach(MockData.welcomeHighlights) { highlight in
                 HStack(alignment: .top, spacing: 12) {
@@ -110,8 +99,6 @@ struct WelcomeView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            Spacer(minLength: 0)
         }
     }
 

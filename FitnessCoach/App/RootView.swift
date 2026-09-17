@@ -5,11 +5,17 @@ import SwiftUI
 enum Route: Hashable {
     case home
     case plans
+    case myPlan
     case exerciseLibrary
+    case exerciseDraw
     case exerciseDetail(String)
     case labLesson(Int)
     case finalLab
     case labLicense
+    case knowledge(String)
+    case restNode(String)
+    case trainingNode(String)
+    case weekReview
     case legDay
     case strength
     case cardio
@@ -19,11 +25,17 @@ enum Route: Hashable {
         switch self {
         case .home: return "/home"
         case .plans: return "/plans"
+        case .myPlan: return "/plan/today"
         case .exerciseLibrary: return "/exercises"
+        case .exerciseDraw: return "/exercises/draw"
         case .exerciseDetail(let id): return "/exercises/\(id)"
         case .labLesson(let day): return "/lab/\(day)"
         case .finalLab: return "/lab/final"
         case .labLicense: return "/lab/license"
+        case .knowledge(let id): return "/path/knowledge/\(id)"
+        case .restNode(let id): return "/path/rest/\(id)"
+        case .trainingNode(let id): return "/path/train/\(id)"
+        case .weekReview: return "/path/review"
         case .legDay: return "/plans/leg-day"
         case .strength: return "/workout/strength"
         case .cardio: return "/workout/cardio"
@@ -32,12 +44,34 @@ enum Route: Hashable {
     }
 
     init?(path: String) {
+        // Ahead of the `/exercises/` prefix below, which would otherwise read
+        // this as an exercise whose id is "draw".
+        if path == "/exercises/draw" {
+            self = .exerciseDraw
+            return
+        }
         if path == "/lab/final" {
             self = .finalLab
             return
         }
         if path == "/lab/license" {
             self = .labLicense
+            return
+        }
+        if path == "/path/review" {
+            self = .weekReview
+            return
+        }
+        if path.hasPrefix("/path/knowledge/"), path.count > "/path/knowledge/".count {
+            self = .knowledge(String(path.dropFirst("/path/knowledge/".count)))
+            return
+        }
+        if path.hasPrefix("/path/rest/"), path.count > "/path/rest/".count {
+            self = .restNode(String(path.dropFirst("/path/rest/".count)))
+            return
+        }
+        if path.hasPrefix("/path/train/"), path.count > "/path/train/".count {
+            self = .trainingNode(String(path.dropFirst("/path/train/".count)))
             return
         }
         if path.hasPrefix("/lab/"),
@@ -56,9 +90,23 @@ enum Route: Hashable {
     }
 
     static let all: [Route] = [
-        .home, .plans, .exerciseLibrary, .labLesson(1), .finalLab, .labLicense,
-        .legDay, .strength, .cardio, .review,
+        .home, .plans, .myPlan, .exerciseLibrary, .exerciseDraw, .labLesson(1), .finalLab,
+        .labLicense, .weekReview, .legDay, .strength, .cardio, .review,
     ]
+
+    /// The one place that knows which screen a path node opens.
+    ///
+    /// The path list and the home button both need this, and when they each
+    /// carried their own copy of the switch they had already drifted on Day 7.
+    static func opening(_ node: PathNode) -> Route {
+        switch node.kind {
+        case .lesson(let day): return day == 7 ? .finalLab : .labLesson(day)
+        case .training: return .trainingNode(node.id)
+        case .knowledge(let id): return .knowledge(id)
+        case .rest: return .restNode(node.id)
+        case .review: return .weekReview
+        }
+    }
 }
 
 struct RootView: View {
@@ -67,6 +115,7 @@ struct RootView: View {
 
     @State private var path: [Route] = []
     @State private var labProgress: LabProgress
+    @State private var pathProgress: PathProgress
     /// A stored profile means the welcome flow is done. Held in state so
     /// finishing onboarding swaps the root without a relaunch.
     @State private var onboarded: Bool
@@ -75,7 +124,9 @@ struct RootView: View {
         self.session = session
         self.store = store
         _onboarded = State(initialValue: store.hasProfile)
-        _labProgress = State(initialValue: LabProgress())
+        let lab = LabProgress()
+        _labProgress = State(initialValue: lab)
+        _pathProgress = State(initialValue: PathProgress(labProgress: lab))
     }
 
     var body: some View {
@@ -87,8 +138,12 @@ struct RootView: View {
                         HomeView(path: $path)
                     case .plans:
                         PlanLibraryView(path: $path)
+                    case .myPlan:
+                        MyPlanView(path: $path)
                     case .exerciseLibrary:
                         ExerciseLibraryView(path: $path)
+                    case .exerciseDraw:
+                        ExerciseDrawView(path: $path)
                     case .exerciseDetail(let id):
                         ExerciseDetailView(exerciseID: id, path: $path)
                     case .labLesson(let day):
@@ -97,6 +152,14 @@ struct RootView: View {
                         FinalLabView(path: $path)
                     case .labLicense:
                         LabLicenseView(path: $path)
+                    case .knowledge(let id):
+                        KnowledgeNodeView(articleID: id, path: $path)
+                    case .restNode(let id):
+                        RestNodeView(nodeID: id, path: $path)
+                    case .trainingNode(let id):
+                        LegDayDetailView(nodeID: id, path: $path)
+                    case .weekReview:
+                        WeekReviewView(path: $path)
                     case .legDay:
                         LegDayDetailView(path: $path)
                     case .strength:
@@ -110,12 +173,16 @@ struct RootView: View {
         }
         .environment(session)
         .environment(labProgress)
+        .environment(pathProgress)
         .environment(\.workoutStore, store)
         .tint(Theme.primary)
         .preferredColorScheme(.light)
         .onAppear(perform: applyLaunchRoute)
         .task(id: onboarded) {
             if onboarded {
+                // Before the plan request, not after: a plan generated without
+                // the lab's answers would be the one the user keeps.
+                session.absorbLabAnswers(labProgress)
                 async let plan: Void = session.syncPlan(generateIfMissing: true)
                 async let catalogue: Void = session.syncExerciseCatalog()
                 _ = await (plan, catalogue)

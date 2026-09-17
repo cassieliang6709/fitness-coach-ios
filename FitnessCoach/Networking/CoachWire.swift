@@ -170,6 +170,11 @@ enum CoachEvent {
     case done
 }
 
+/// Every Worker endpoint reports a failure as `{"error": "<reason>"}`.
+struct WorkerFailure: Decodable {
+    let error: String
+}
+
 enum CoachAPIError: LocalizedError {
     case notConfigured
     case http(status: Int)
@@ -192,6 +197,13 @@ enum CoachAPIError: LocalizedError {
         case "empty_reply": return "教练这轮没给出回复。再试一次。"
         case "upstream_error": return "模型服务暂时不可用，稍后再试。"
         case "internal_error": return "教练服务出错了，稍后再试。"
+        // The voice endpoint's own reasons. `voice_not_configured` means the
+        // Worker has no speech key at all, which is a deploy problem and not
+        // something retrying fixes — worth saying differently from an outage.
+        case "voice_not_configured": return "语音服务未配置，教练只能显示文字。"
+        case "voice_upstream_failed": return "语音合成服务出错了，文字仍然可用。"
+        case "empty_audio": return "语音服务返回了空音频。"
+        case "unauthorized": return "教练服务认证失败，请检查配置。"
         default: return "上游错误：\(reason)"
         }
     }

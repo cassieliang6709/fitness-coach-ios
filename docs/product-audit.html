@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vance · 产品审计 2026-09-03</title>
+<style>
+  :root{
+    --orange:#F4511E; --orange-soft:#FFF1EC; --orange-line:#FFD3C4;
+    --ink:#1A1A1A; --ink-2:#5A5A5A; --ink-3:#8E8E8E;
+    --bg:#FFFFFF; --card:#F7F7F7; --line:#E6E6E6;
+    --green:#16A34A; --green-soft:#EAF7EF;
+    --blue:#2563EB; --blue-soft:#EAF0FE;
+    --amber:#B45309; --amber-soft:#FEF3E2;
+    --red:#DC2626; --red-soft:#FEECEC;
+    --radius:14px;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    color:var(--ink); background:var(--bg); line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 28px 120px}
+
+  nav{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);
+    backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--line)}
+  nav .inner{max-width:1080px;margin:0 auto;padding:0 28px;display:flex;gap:4px;overflow-x:auto}
+  nav a{flex:none;padding:14px 12px;font-size:13.5px;color:var(--ink-2);
+    text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+  nav a:hover{color:var(--orange)}
+  nav a.on{color:var(--orange);border-bottom-color:var(--orange);font-weight:600}
+
+  header{padding:64px 0 40px}
+  .eyebrow{display:inline-block;font-size:12px;letter-spacing:.14em;font-weight:700;
+    color:var(--orange);background:var(--orange-soft);padding:5px 12px;border-radius:99px;margin-bottom:18px}
+  h1{font-size:40px;line-height:1.25;margin:0 0 14px;letter-spacing:-.02em}
+  .lede{font-size:17px;color:var(--ink-2);max-width:62ch;margin:0}
+
+  section{padding-top:64px;scroll-margin-top:60px}
+  h2{font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);
+    margin:0 0 6px;font-weight:700}
+  h3{font-size:26px;margin:0 0 16px;letter-spacing:-.01em}
+  h4{font-size:16px;margin:0 0 8px}
+  p{margin:0 0 14px;max-width:72ch}
+  .muted{color:var(--ink-2)}
+  code{font-family:var(--mono);font-size:.88em;background:var(--card);
+    padding:1px 5px;border-radius:5px}
+
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;
+    border-radius:6px;letter-spacing:.03em;vertical-align:middle}
+  .t-keep{background:var(--green-soft);color:var(--green)}
+  .t-move{background:var(--blue-soft);color:var(--blue)}
+  .t-kill{background:var(--red-soft);color:var(--red)}
+  .t-fix {background:var(--amber-soft);color:var(--amber)}
+
+  .callout{border-left:3px solid var(--orange);background:var(--orange-soft);
+    padding:18px 22px;border-radius:0 var(--radius) var(--radius) 0;margin:24px 0}
+  .callout.warn{border-left-color:var(--red);background:var(--red-soft)}
+  .callout p:last-child{margin-bottom:0}
+  .callout .k{font-weight:700}
+
+  table{width:100%;border-collapse:collapse;margin:20px 0;font-size:14.5px}
+  th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--ink-3);border-bottom:1px solid var(--line);padding:0 12px 8px 0;font-weight:700}
+  td{padding:12px 12px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  td.w{width:16%}
+
+  /* ---------- phone mockups ---------- */
+  .phones{display:flex;gap:36px;flex-wrap:wrap;margin:28px 0 8px;align-items:flex-start}
+  .phone-col{flex:1;min-width:280px}
+  .phone-cap{font-size:13px;color:var(--ink-3);margin:0 0 12px;font-weight:600}
+  .phone{width:100%;max-width:300px;border:1px solid var(--line);border-radius:26px;
+    padding:14px 12px 12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .ph-head{display:flex;justify-content:space-between;align-items:flex-start;
+    padding:4px 8px 14px;border-bottom:1px solid var(--line)}
+  .ph-title{font-size:17px;font-weight:700}
+  .ph-sub{font-size:11.5px;color:var(--ink-3);font-weight:400;margin-top:2px}
+  .ph-avatar{width:28px;height:28px;border-radius:50%;background:var(--orange-soft);
+    border:1px solid var(--orange-line);flex:none}
+  .ph-body{padding:14px 8px;min-height:180px}
+  .ph-card{border:1.5px solid var(--orange);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+  .ph-card .l{font-size:10px;color:var(--orange);font-weight:700;letter-spacing:.05em}
+  .ph-card .t{font-size:14px;font-weight:700;margin-top:3px}
+  .ph-card .d{font-size:11px;color:var(--ink-3);margin-top:3px}
+  .ph-row{display:flex;align-items:center;gap:8px;padding:7px 0;font-size:12.5px;color:var(--ink-3)}
+  .ph-dot{width:16px;height:16px;border-radius:50%;background:var(--line);flex:none}
+  .ph-tabs{display:flex;gap:3px;background:var(--card);border-radius:99px;padding:4px;margin-top:8px}
+  .ph-tab{flex:1;text-align:center;font-size:11px;padding:7px 2px;border-radius:99px;color:var(--ink-3)}
+  .ph-tab.on{background:var(--orange);color:#fff;font-weight:700}
+  .ph-tab.bad{background:var(--red-soft);color:var(--red);font-weight:600}
+  .ph-ghost{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;
+    font-size:12px;color:var(--ink-3)}
+
+  .arrows{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 0}
+  .arrow-item{flex:1;min-width:210px;background:var(--card);border-radius:var(--radius);padding:14px 16px}
+  .arrow-item .from{font-size:12px;color:var(--ink-3)}
+  .arrow-item .to{font-size:14px;font-weight:600;margin-top:4px}
+
+  ol.prio{counter-reset:p;list-style:none;padding:0;margin:22px 0 0}
+  ol.prio li{counter-increment:p;position:relative;padding:14px 0 14px 46px;border-bottom:1px solid var(--line)}
+  ol.prio li:last-child{border-bottom:none}
+  ol.prio li::before{content:counter(p);position:absolute;left:0;top:14px;
+    width:28px;height:28px;border-radius:50%;background:var(--orange);color:#fff;
+    font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  ol.prio li.off::before{background:var(--line);color:var(--ink-3)}
+  ol.prio .why{font-size:13.5px;color:var(--ink-2);margin-top:3px}
+
+  hr{border:none;border-top:1px solid var(--line);margin:56px 0 0}
+  footer{padding:36px 0 0;font-size:13px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+
+<nav><div class="inner">
+  <a href="#nav" class="on">导航 4→2</a>
+  <a href="#where">元素去处</a>
+  <a href="#worse">更该修的</a>
+  <a href="#notyet">还没做的</a>
+  <a href="#name">名字</a>
+  <a href="#prio">优先级</a>
+</div></nav>
+
+<div class="wrap">
+
+<header>
+  <span class="eyebrow">产品审计 · 2026-09-03</span>
+  <h1>四个 tab 太多，<br>但 tab 数量不是病。</h1>
+  <p class="lede">
+    病根是「今天该做什么」这个问题在应用里有三个互不知情的答案。
+    底栏只是把产品的犹豫，原样暴露给了用户。
+  </p>
+</header>
+
+<!-- ================= 1 ================= -->
+<section id="nav">
+  <h2>01 · 导航</h2>
+  <h3>四个入口，三个在抢同一件事</h3>
+
+  <table>
+    <tr><th class="w">Tab</th><th>它回答的问题</th><th class="w">真正的性质</th></tr>
+    <tr><td><b>对话</b></td><td>我想问点什么</td><td>目的地</td></tr>
+    <tr><td><b>我的计划</b></td><td>今天练什么 · 我练了多少</td><td>目的地</td></tr>
+    <tr><td><b>路径</b></td><td>我走到哪了 · 今天做什么</td><td>目的地</td></tr>
+    <tr><td><b>抽动作</b></td><td>有哪些动作可选</td><td><span class="tag t-kill">工具，不是目的地</span></td></tr>
+  </table>
+
+  <div class="callout warn">
+    <p><span class="k">同一个问题，三个屏幕在抢答：</span></p>
+    <p>· <b>路径</b>说今天是节点 N（第一次完整训练）<br>
+       · <b>我的计划</b>说今天是这份计划（全身力量 · 减脂日）<br>
+       · <b>对话</b>里教练随时能再生成一份</p>
+    <p>三份答案还不知道对方存在。用户每天打开应用，要先决定「我该信哪个屏幕」。</p>
+  </div>
+
+  <p>
+    <code>TrainingPath.swift</code> 顶上那段注释已经把这件事写死了：路径存在的理由就是
+    <b>一份有序清单，一次只亮一个节点</b>。既然如此，「我的计划」作为一个平级 tab
+    就是在拆自己的台。
+  </p>
+
+  <div class="phones">
+    <div class="phone-col">
+      <p class="phone-cap">现在</p>
+      <div class="phone">
+        <div class="ph-head">
+          <div><div class="ph-title">晚上好</div><div class="ph-sub">减脂 · 健身房 · 注意膝盖</div></div>
+          <div class="ph-avatar"></div>
+        </div>
+        <div class="ph-body">
+          <div class="ph-card"><div class="l">今天</div><div class="t">全身力量 · 减脂日</div>
+            <div class="d">热身 5 分钟 · 力量 15 组</div></div>
+          <div class="ph-ghost">本周训练　　　　<b style="color:var(--red)">0 / 5 次</b></div>
+          <div class="ph-ghost">0 天连续　0 次累计　0 分钟</div>
+        </div>
+        <div class="ph-tabs">
+          <div class="ph-tab">对话</div>
+          <div class="ph-tab on">我的计划</div>
+          <div class="ph-tab bad">路径</div>
+          <div class="ph-tab bad">抽动作</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="phone-col">
+      <p class="phone-cap">建议</p>
+      <div class="phone">
+        <div class="ph-head">
+          <div><div class="ph-title">你的路径</div><div class="ph-sub">一次只亮一个节点</div></div>
+          <div class="ph-avatar"></div>
+        </div>
+        <div class="ph-body">
+          <div class="ph-ghost">🔥 连胜 3 天　<span style="font-size:11px">休息日完成节点也算</span></div>
+          <div class="ph-card"><div class="l">今天 · 训练</div><div class="t">第一次完整训练</div>
+            <div class="d">约 45–60 分钟 · 到店<br>今天这份：全身力量 · 减脂日</div></div>
+          <div class="ph-row"><div class="ph-dot"></div>昨天为什么酸</div>
+          <div class="ph-row"><div class="ph-dot"></div>留白</div>
+        </div>
+        <div class="ph-tabs">
+          <div class="ph-tab on">路径</div>
+          <div class="ph-tab">对话</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrows">
+    <div class="arrow-item"><div class="from">路径</div>
+      <div class="to">唯一的「今天做什么 + 我走到哪」</div></div>
+    <div class="arrow-item"><div class="from">对话</div>
+      <div class="to">唯一的「我想问点什么」</div></div>
+    <div class="arrow-item"><div class="from">头像（已做好）</div>
+      <div class="to">我是谁 · 记住了什么 · 练过什么</div></div>
+    <div class="arrow-item"><div class="from">动作库</div>
+      <div class="to">工具：计划详情 / 对话 / 路径搜索</div></div>
+  </div>
+
+  <h4 style="margin-top:38px">为什么不是 3 个</h4>
+  <p>
+    三个的话第三个只能是「我」。但「我」刚从内联卡片搬进右上角头像——再开一个 tab
+    就是同一个东西两个入口。
+  </p>
+  <p>
+    如果你更想要三个，唯一说得通的第三个是<b>动作库</b>（它确实是独立内容：50 个动作 +
+    图 + 禁忌过滤），代价是把一个工具摆成了目的地。我的判断：先做两个，塞不下的时候再放出来。
+  </p>
+</section>
+
+<!-- ================= 2 ================= -->
+<section id="where">
+  <h2>02 · 迁移</h2>
+  <h3>每个现有元素的去处</h3>
+  <p class="muted">审计的价值在这张表里，不在结论。</p>
+
+  <table>
+    <tr><th class="w">现在在哪</th><th class="w">内容</th><th class="w">去哪</th><th>理由</th></tr>
+    <tr><td>我的计划</td><td><code>todayCard</code><br><code>planStatusCard</code></td>
+      <td><span class="tag t-move">路径 · 当前节点卡</span></td>
+      <td>那张卡已经有「要多久 / 会学会」，加一行「今天这份计划」就够</td></tr>
+    <tr><td>我的计划</td><td><code>WeekStripe</code><br>本周 0/5 次</td>
+      <td><span class="tag t-kill">删掉</span></td>
+      <td>和连胜是两套互相打架的指标，见下一节</td></tr>
+    <tr><td>我的计划</td><td><code>MetricRow</code><br>连续 / 累计 / 时长</td>
+      <td><span class="tag t-move">头像页 + 复盘节点</span></td>
+      <td>回顾性数字，不是每天要看的</td></tr>
+    <tr><td>我的计划</td><td><code>historySection</code></td>
+      <td><span class="tag t-move">头像页</span></td>
+      <td>同上</td></tr>
+    <tr><td>抽动作</td><td>卡片抽动作</td>
+      <td><span class="tag t-move">动作库入口</span></td>
+      <td>一周用不到一次的东西，不配占底栏 25%</td></tr>
+    <tr><td>抽动作</td><td><code>GymPhotoScanner</code><br>拍照识别器械</td>
+      <td><span class="tag t-fix">需要新家</span></td>
+      <td>目前这是它唯一的入口，降级前得先安置</td></tr>
+  </table>
+
+  <div class="callout">
+    <p><span class="k">代价，说清楚再动手：</span></p>
+    <p>· <code>HomeView.swift</code> <b>996 行</b>，四个 tab 全住在里面，改动集中在这一个文件<br>
+       · 四个 UI 测试直接依赖 tab 名和内容：<code>testHomeTabsSwitchContent</code>、
+         <code>testDrawsThreeExercisesAndStartsCoaching</code>、
+         <code>testPlanExerciseOpensLibraryDetailAndReturnsToPlan</code>、
+         <code>testFullRouteWalkthrough</code><br>
+       · <code>.legDay</code> 现在有三个调用点（计划 tab、对话里的生成结果卡、路径训练节点），要一起理</p>
+  </div>
+</section>
+
+<!-- ================= 3 ================= -->
+<section id="worse">
+  <h2>03 · 比 tab 更严重</h2>
+  <h3>三件事</h3>
+
+  <h4>1. 两套进度指标在互相打架 <span class="tag t-kill">红</span></h4>
+  <p>
+    <b>连胜</b>（路径）：休息节点也算，页面上明写「不用为了火苗硬练」。<br>
+    <b>本周 0/5 次</b>（我的计划）：一个欠债计数器，只有训练能减。
+  </p>
+  <div class="callout warn">
+    <p>整个产品的论点是<b>不要逼你加练</b>——第 0 单元六次到店都不训练，休息是一个正式节点。
+       然后首页摆一个「你还欠 5 次」。</p>
+    <p>留一个。建议留连胜，周目标降级成复盘里的一句话（<code>WeekReviewView</code>
+       已经这么写了，而且写得对：「这周练了 2 次，计划是 3 次」）。</p>
+  </div>
+
+  <h4 style="margin-top:32px">2. 计划和节点没有绑定 <span class="tag t-kill">红</span></h4>
+  <p>
+    路径承诺了顺序（第一次完整训练 → 第二次完整训练），但计划层没有顺序：
+    两个节点点进去拿到的是同一份「今天的计划」。
+  </p>
+  <p>
+    这一轮已经把节点文案从「全身 A / 全身 B」改回不撒谎的说法，但那是止血。真修需要：
+    计划请求带上节点身份 → 计划存储记住它是给哪个节点生成的 → 第二次能读到第一次的重量。
+    <b>这是路径从「进度条」变成「课程」的分水岭。</b>
+  </p>
+
+  <h4 style="margin-top:32px">3. 空状态在说谎 <span class="tag t-fix">黄</span></h4>
+  <p>
+    计划为空时，卡片仍然写「已连接你的动作库 · <b>0 个库内动作</b>」。0 个的时候不叫已连接。
+  </p>
+</section>
+
+<!-- ================= 4 ================= -->
+<section id="notyet">
+  <h2>04 · 清点</h2>
+  <h3>设计里有、代码里还没有</h3>
+  <p><code>docs/user-journey.html</code> 画了但没实现的：</p>
+  <table>
+    <tr><td class="w">场地层</td><td>健身房档案：这家店有什么器械</td></tr>
+    <tr><td>定位签到</td><td></td></tr>
+    <tr><td>器材推荐</td><td></td></tr>
+    <tr><td>分级测试</td><td></td></tr>
+  </table>
+  <p>
+    四个都需要新存储 + 后端，不是顺手能做的。
+    <b>建议先不做</b>——路径本身还没有被任何人走完验证过。
+  </p>
+</section>
+
+<!-- ================= 5 ================= -->
+<section id="name">
+  <h2>05 · 命名</h2>
+  <h3>起练</h3>
+  <p>
+    现在叫 Vance / FitnessCoach / 健身搭子，三个名字散在不同地方。
+  </p>
+  <p>
+    建议 <b>起练</b>（qǐ liàn），取<b>起步</b>的「起」——这个产品整条命脉就是降低第一次的门槛。
+    Vance 保留为教练/吉祥物的名字，分工清楚。
+  </p>
+  <p class="muted">
+    待办：商标和 App Store 重名要自己核。代码改名（bundle id、target、显示名）是一次
+    波及全项目的机械改动，定了再动。
+  </p>
+</section>
+
+<!-- ================= 6 ================= -->
+<section id="prio">
+  <h2>06 · 结论</h2>
+  <h3>优先级</h3>
+  <ol class="prio">
+    <li><b>合并 tab（4 → 2）</b><div class="why">你要的，也确实是对的。改动集中在 HomeView 和四个测试。</div></li>
+    <li><b>杀掉周目标计数器</b><div class="why">一行删除，解决产品最大的一处自相矛盾。</div></li>
+    <li><b>修空状态文案</b><div class="why">十分钟。</div></li>
+    <li><b>计划 ↔ 节点绑定</b><div class="why">下一个真正的功能，不是重构。</div></li>
+    <li class="off"><b>场地层 / 定位 / 器材推荐 / 分级测试</b><div class="why">不做。等路径被验证过再说。</div></li>
+  </ol>
+</section>
+
+<hr>
+<footer>
+  Vance / 健身搭子 · 产品审计 · 2026-09-03 ·
+  配套：<code>docs/architecture.html</code> · <code>docs/ui-mockup.html</code> · <code>docs/README.md</code>
+</footer>
+
+</div>
+
+<script>
+  const links = [...document.querySelectorAll('nav a')];
+  const secs  = links.map(a => document.querySelector(a.getAttribute('href')));
+  const onScroll = () => {
+    const y = window.scrollY + 90;
+    let i = 0;
+    secs.forEach((s, n) => { if (s && s.offsetTop <= y) i = n; });
+    links.forEach((a, n) => a.classList.toggle('on', n === i));
+  };
+  document.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+</script>
+</body>
+</html>

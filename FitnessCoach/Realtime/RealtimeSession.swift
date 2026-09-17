@@ -54,6 +54,11 @@ final class RealtimeSession {
     /// typed turns and model audio are healthy. Keep that distinct from a
     /// failed realtime connection so text remains usable for local testing.
     private(set) var microphoneIssue: String?
+    /// What the upstream refused about one turn, while the session itself is
+    /// still usable. Same reasoning as `microphoneIssue`: `.failed` is terminal
+    /// — it greys out the mic and the text field and offers a 重连 button — so
+    /// a complaint about a single event must not be reported through it.
+    private(set) var turnIssue: String?
     /// Round-trip from releasing the button to the first audio byte. The whole
     /// point of the realtime path is that this number is small, so it is on
     /// screen rather than buried in the gateway's timing log.
@@ -102,6 +107,30 @@ final class RealtimeSession {
     /// that reason instead of a generic "disconnected".
     private var lastUpstreamError: String?
 
+    // MARK: - Failures
+
+    /// Records a failure at the severity it deserves, through the same type the
+    /// text engine classifies with — see `CoachFailure`.
+    ///
+    /// The only place that assigns `.failed`, which is terminal: it greys out
+    /// the mic and the text field and offers a 重连 button. Anything the
+    /// session can carry on after has to be a `.notice`, or it takes the whole
+    /// voice coach down with it — which is exactly what an unknown event type
+    /// used to do.
+    ///
+    /// `microphoneIssue` is deliberately not routed here. That one describes a
+    /// capability rather than a turn, mirroring `SpeechRecognizer.availability`,
+    /// and it outlives any single failure.
+    private func report(_ failure: CoachFailure) {
+        switch failure {
+        case .blocking(let message):
+            status = .failed(message)
+        case .notice(let message):
+            turnIssue = message
+            if status.isConnected { status = .ready }
+        }
+    }
+
     // MARK: - Connection
 
     /// Supplies the live workout snapshot before the socket opens. The
@@ -119,7 +148,7 @@ final class RealtimeSession {
         guard !status.isConnected, status != .connecting else { return }
 
         guard let request = Self.gatewayRequest(conversationId: conversationId) else {
-            status = .failed("网关地址未配置")
+            report(.blocking("网关地址未配置"))
             return
         }
 
@@ -129,7 +158,7 @@ final class RealtimeSession {
             do {
                 try audio.start()
             } catch {
-                status = .failed(error.localizedDescription)
+                report(.blocking(error.localizedDescription))
                 return
             }
 
@@ -196,14 +225,17 @@ final class RealtimeSession {
     private func reconnect(reason: String) {
         guard reconnectAttempts < maximumReconnectAttempts else {
             teardown()
-            status = .failed("\(reason)（已重试 \(maximumReconnectAttempts) 次，请检查网关）")
+            report(.blocking("\(reason)（已重试 \(maximumReconnectAttempts) 次，请检查网关）"))
             return
         }
 
         let attempt = reconnectAttempts + 1
         teardown()
         reconnectAttempts = attempt
-        status = .failed(reason)
+        // Also the sentinel the retry task below checks: if the user reconnects
+        // or leaves in the meantime, the status moves off `.failed` and the
+        // scheduled attempt drops itself.
+        report(.blocking(reason))
 
         reconnectTask?.cancel()
         reconnectTask = Task { [weak self] in
@@ -328,6 +360,7 @@ final class RealtimeSession {
         send(RealtimeWire.responseCreate(voice: voice))
         turnStartedAt = .now
         lastLatencyMs = nil
+        turnIssue = nil
         status = .thinking
     }
 
@@ -356,6 +389,7 @@ final class RealtimeSession {
         pendingChunks = 0
         speechStartedAt = .now
         microphoneIssue = nil
+        turnIssue = nil
         status = .listening
         send(RealtimeWire.audioClear)
         send(RealtimeWire.vad(stage: "enabled"))
@@ -500,7 +534,12 @@ final class RealtimeSession {
             {
                 reconnect(reason: message)
             } else {
-                status = .failed(message)
+                // Recoverable has to actually mean recoverable. This branch
+                // used to assign `.failed`, which is terminal, so one refused
+                // event ended the session: an unknown event type took the
+                // whole voice coach down with it and offered a 重连 button for
+                // something reconnecting could not fix.
+                report(.notice(message))
             }
 
         default:

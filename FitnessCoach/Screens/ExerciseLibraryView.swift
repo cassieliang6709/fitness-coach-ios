@@ -105,31 +105,13 @@ struct ExerciseLibraryView: View {
                         emptyState
                     } else if usesServerCatalog {
                         ForEach(filteredServerExercises) { exercise in
-                            ServerExerciseLibraryCard(
-                                exercise: exercise,
-                                expanded: expandedExerciseID == exercise.id,
-                                onToggle: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        expandedExerciseID =
-                                            expandedExerciseID == exercise.id ? nil : exercise.id
-                                    }
-                                }
-                            )
+                            card(for: exercise)
                         }
                     } else if filteredExercises.isEmpty {
                         emptyState
                     } else {
                         ForEach(filteredExercises) { exercise in
-                            ExerciseLibraryCard(
-                                exercise: exercise,
-                                expanded: expandedExerciseID == exercise.id,
-                                onToggle: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
-                                        expandedExerciseID =
-                                            expandedExerciseID == exercise.id ? nil : exercise.id
-                                    }
-                                }
-                            )
+                            card(for: exercise)
                         }
                     }
                 }
@@ -260,8 +242,33 @@ struct ExerciseLibraryView: View {
 
 // MARK: - Entry card
 
-private struct ServerExerciseLibraryCard: View {
-    let exercise: ExerciseCatalogItem
+extension ExerciseLibraryView {
+    /// Both catalogue branches render the same card the same way; only the
+    /// collection they walk differs.
+    fileprivate func card(for exercise: some ExerciseDisplayable) -> some View {
+        ExerciseLibraryCard(
+            exercise: exercise,
+            expanded: expandedExerciseID == exercise.id,
+            onToggle: {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    expandedExerciseID =
+                        expandedExerciseID == exercise.id ? nil : exercise.id
+                }
+            }
+        )
+    }
+}
+
+/// One card for both exercise sources.
+///
+/// This replaces a pair whose bodies were identical line for line apart from
+/// six details, all of which now come off `ExerciseDisplayable`: the
+/// difficulty badge, the leading metadata chip, the contraindication note, and
+/// whether the English name and the steps are there at all. The artwork was
+/// 62pt on one and 76pt on the other for the same screen in two different
+/// states, which was not a decision — it is one size now.
+private struct ExerciseLibraryCard<Exercise: ExerciseDisplayable>: View {
+    let exercise: Exercise
     let expanded: Bool
     let onToggle: () -> Void
 
@@ -269,16 +276,18 @@ private struct ServerExerciseLibraryCard: View {
         Button(action: onToggle) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 12) {
-                    ExerciseArtwork(
-                        exerciseID: exercise.id,
-                        name: exercise.displayName,
-                        size: 62
-                    )
+                    ExerciseArtwork(exercise: exercise, size: 72)
 
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(exercise.displayName)
-                            .font(Theme.cardTitle)
-                            .foregroundStyle(Theme.mainText)
+                        HStack(spacing: 8) {
+                            Text(exercise.displayName)
+                                .font(Theme.cardTitle)
+                                .foregroundStyle(Theme.mainText)
+
+                            if let difficulty = exercise.difficulty {
+                                LevelBadge(level: difficulty)
+                            }
+                        }
 
                         if !exercise.englishName.isEmpty {
                             Text(exercise.englishName)
@@ -299,38 +308,24 @@ private struct ServerExerciseLibraryCard: View {
                 }
 
                 HStack(spacing: 12) {
-                    MetadataLabel(symbol: "number", text: "动作 ID \(exercise.id)")
+                    MetadataLabel(
+                        symbol: exercise.metadataLead.symbol,
+                        text: exercise.metadataLead.text
+                    )
                     MetadataLabel(symbol: "dumbbell", text: exercise.equipmentLabel)
                 }
 
                 if expanded {
                     Divider().overlay(Theme.border)
+                    steps
 
-                    if exercise.steps.isEmpty {
-                        Text("这条动作暂时没有分步说明，训练前请确认动作姿势。")
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                    } else {
-                        VStack(alignment: .leading, spacing: 9) {
-                            Text("动作要点")
-                                .font(Theme.bodyStrong)
-                                .foregroundStyle(Theme.mainText)
-
-                            ForEach(Array(exercise.steps.enumerated()), id: \.offset) {
-                                index, tip in
-                                HStack(alignment: .top, spacing: 8) {
-                                    Text("\(index + 1)")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Theme.primary)
-                                        .frame(width: 18, height: 18)
-                                        .background(Circle().fill(Theme.lightOrange))
-
-                                    Text(tip)
-                                        .font(Theme.body)
-                                        .foregroundStyle(Theme.mainText)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
+                    if let note = exercise.contraindicationNote {
+                        HStack(alignment: .top, spacing: 7) {
+                            Image(systemName: "exclamationmark.shield.fill")
+                                .foregroundStyle(Theme.primary)
+                            Text(note)
+                                .font(Theme.caption)
+                                .foregroundStyle(Theme.secondaryText)
                         }
                     }
                 }
@@ -341,93 +336,36 @@ private struct ServerExerciseLibraryCard: View {
         .card(selected: expanded)
         .accessibilityHint(expanded ? "轻点收起动作要点" : "轻点查看动作要点")
     }
-}
 
-private struct ExerciseLibraryCard: View {
-    let exercise: ExerciseDefinition
-    let expanded: Bool
-    let onToggle: () -> Void
+    @ViewBuilder
+    private var steps: some View {
+        if exercise.coachingSteps.isEmpty {
+            Text("这条动作暂时没有分步说明，训练前请确认动作姿势。")
+                .font(Theme.caption)
+                .foregroundStyle(Theme.secondaryText)
+        } else {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("动作要点")
+                    .font(Theme.bodyStrong)
+                    .foregroundStyle(Theme.mainText)
 
-    var body: some View {
-        Button(action: onToggle) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 12) {
-                    ExerciseArtwork(exercise: exercise, size: 76)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(exercise.name)
-                                .font(Theme.cardTitle)
-                                .foregroundStyle(Theme.mainText)
-                            LevelBadge(level: exercise.level)
-                        }
-
-                        Text(exercise.englishName)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.secondaryText)
-
-                        Text(exercise.muscleLabel)
-                            .font(Theme.caption)
+                ForEach(Array(exercise.coachingSteps.enumerated()), id: \.offset) {
+                    index, tip in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(Theme.primary)
-                    }
+                            .frame(width: 18, height: 18)
+                            .background(Circle().fill(Theme.lightOrange))
 
-                    Spacer(minLength: 4)
-
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText)
-                }
-
-                HStack(spacing: 12) {
-                    MetadataLabel(symbol: "repeat", text: exercise.prescription)
-                    MetadataLabel(symbol: "dumbbell", text: exercise.equipmentLabel)
-                }
-
-                if expanded {
-                    Divider().overlay(Theme.border)
-
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("动作要点")
-                            .font(Theme.bodyStrong)
+                        Text(tip)
+                            .font(Theme.body)
                             .foregroundStyle(Theme.mainText)
-
-                        ForEach(Array(exercise.coachingTips.enumerated()), id: \.offset) {
-                            index, tip in
-                            HStack(alignment: .top, spacing: 8) {
-                                Text("\(index + 1)")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Theme.primary)
-                                    .frame(width: 18, height: 18)
-                                    .background(Circle().fill(Theme.lightOrange))
-
-                                Text(tip)
-                                    .font(Theme.body)
-                                    .foregroundStyle(Theme.mainText)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
-
-                    if !exercise.contraindications.isEmpty {
-                        HStack(alignment: .top, spacing: 7) {
-                            Image(systemName: "exclamationmark.shield.fill")
-                                .foregroundStyle(Theme.primary)
-                            Text(
-                                "以下部位不适时不推荐："
-                                    + exercise.contraindications.map(\.label).sorted()
-                                    .joined(separator: "、")
-                            )
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                        }
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .card(selected: expanded)
-        .accessibilityHint(expanded ? "轻点收起动作要点" : "轻点查看动作要点")
     }
 }
 

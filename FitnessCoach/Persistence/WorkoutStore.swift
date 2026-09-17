@@ -43,27 +43,35 @@ final class WorkoutStore {
         (try? context.fetchCount(FetchDescriptor<ProfileRecord>())) ?? 0 > 0
     }
 
-    func profile() -> UserProfile? {
+    private func profileRecord() -> ProfileRecord? {
         let singletonID = ProfileRecord.singletonID
         let descriptor = FetchDescriptor<ProfileRecord>(
             predicate: #Predicate { $0.id == singletonID }
         )
-        return (try? context.fetch(descriptor).first)?.asProfile
+        return try? context.fetch(descriptor).first
     }
 
-    var weeklyTarget: Int { profile()?.weeklyTarget ?? 4 }
+    func profile() -> UserProfile? { profileRecord()?.asProfile }
+
+    /// Read from the stored column rather than from `UserProfile`, which
+    /// derives it from the goal — 减脂 means five sessions a week whatever the
+    /// user said. That guess is only good until they tell us otherwise, and
+    /// Day 1 of the lab asks them directly. Someone who answered 「每周 2 次」
+    /// and is shown a ring counting to five has not been given a target, they
+    /// have been told every week that they are behind.
+    var weeklyTarget: Int { profileRecord()?.weeklyTarget ?? 4 }
+
+    func updateWeeklyTarget(_ sessions: Int) {
+        guard let existing = profileRecord(), existing.weeklyTarget != sessions else { return }
+        existing.weeklyTarget = sessions
+        existing.updatedAt = .now
+        save()
+    }
 
     /// Persist a tone change made after onboarding, so the picker on the plan
     /// tab survives a relaunch instead of snapping back to the welcome answer.
     func updateStyle(_ style: AIStyle) {
-        let singletonID = ProfileRecord.singletonID
-        let descriptor = FetchDescriptor<ProfileRecord>(
-            predicate: #Predicate { $0.id == singletonID }
-        )
-        guard let existing = try? context.fetch(descriptor).first,
-            existing.aiStyleRaw != style.rawValue
-        else { return }
-
+        guard let existing = profileRecord(), existing.aiStyleRaw != style.rawValue else { return }
         existing.aiStyleRaw = style.rawValue
         save()
     }
@@ -71,14 +79,54 @@ final class WorkoutStore {
     /// Closes the welcome flow: stores the answers and turns each one into a
     /// memory chip, so the coach starts already knowing this user.
     func completeOnboarding(_ profile: UserProfile) {
-        let singletonID = ProfileRecord.singletonID
-        let descriptor = FetchDescriptor<ProfileRecord>(
-            predicate: #Predicate { $0.id == singletonID }
-        )
-        if let existing = try? context.fetch(descriptor).first {
+        if let existing = profileRecord() {
             existing.apply(profile)
         } else {
             context.insert(ProfileRecord(profile: profile))
+        }
+
+        for memory in profile.seedMemories {
+            upsertMemory(
+                id: memory.id,
+                category: memory.category,
+                text: memory.text,
+                sourceSessionID: nil
+            )
+        }
+        save()
+    }
+
+    /// Change the goal, venue or body conditions after onboarding.
+    ///
+    /// Two things the welcome flow never has to think about:
+    ///
+    /// A dropped condition has to switch its memory off. Otherwise unticking
+    /// 膝盖 changes the summary line and nothing else — the coach goes on
+    /// avoiding squats forever, because the chip that told it to is still there.
+    ///
+    /// And the weekly target survives unless it was only ever the goal's guess.
+    /// `UserProfile.weeklyTarget` derives from the goal, but Day 1 of the lab
+    /// asks the user directly. Someone who said 「每周 2 次」 and then switches
+    /// their goal to 增肌 has not agreed to train four times a week.
+    func updateProfile(_ profile: UserProfile) {
+        guard let existing = profileRecord() else {
+            completeOnboarding(profile)
+            return
+        }
+
+        let previous = existing.asProfile
+        // Customised means: not equal to what the old goal would have guessed.
+        let storedTarget = existing.weeklyTarget
+        let targetWasCustomised = storedTarget != previous.weeklyTarget
+
+        existing.apply(profile)
+        if targetWasCustomised {
+            existing.weeklyTarget = storedTarget
+        }
+
+        let dropped = Set(previous.conditions).subtracting(profile.conditions)
+        for condition in dropped {
+            setMemory(id: "mem-\(condition.rawValue)", active: false)
         }
 
         for memory in profile.seedMemories {
@@ -116,7 +164,34 @@ final class WorkoutStore {
             predicate: #Predicate { $0.active },
             sortBy: [SortDescriptor(\.createdAt)]
         )
-        return (try? context.fetch(descriptor)) ?? []
+        return fetch(descriptor, describing: "activeMemories")
+    }
+
+    /// Every memory, including the ones switched off, oldest first.
+    ///
+    /// The profile page needs the inactive rows too: turning a memory off has
+    /// to be visibly undoable, or the switch is a delete button wearing a
+    /// friendlier label.
+    func allMemories() -> [MemoryRecord] {
+        let descriptor = FetchDescriptor<MemoryRecord>(
+            sortBy: [SortDescriptor(\.createdAt)]
+        )
+        return fetch(descriptor, describing: "allMemories")
+    }
+
+    /// Switch a memory off without deleting it.
+    ///
+    /// A wrong memory costs more than a missing one — it keeps shaping every
+    /// plan until something contradicts it, and the user is the only one who
+    /// can tell that the coach misheard. Keeping the row means `upsertMemory`
+    /// can switch it back on if the same thing is observed again.
+    func setMemory(id: String, active: Bool) {
+        let descriptor = FetchDescriptor<MemoryRecord>(predicate: #Predicate { $0.id == id })
+        guard let existing = try? context.fetch(descriptor).first, existing.active != active
+        else { return }
+        existing.active = active
+        existing.updatedAt = .now
+        save()
     }
 
     /// Upserts by id so a repeated observation updates rather than piles up.
@@ -196,7 +271,7 @@ final class WorkoutStore {
             sortBy: [SortDescriptor(\.startedAt, order: .reverse)]
         )
         descriptor.fetchLimit = limit
-        return (try? context.fetch(descriptor)) ?? []
+        return fetch(descriptor, describing: "recentSessions")
     }
 
     /// Compact, factual context for questions such as "上次练得怎么样".
@@ -222,8 +297,32 @@ final class WorkoutStore {
 
     // MARK: - Internals
 
+    /// Reads that callers treat as "nothing stored".
+    ///
+    /// The empty fallback stays — a screen cannot do anything useful with a
+    /// thrown error — but it no longer happens silently. The two outcomes are
+    /// indistinguishable to every caller, and one of them means the coach is
+    /// about to be told this user has no injuries.
+    private func fetch<T>(
+        _ descriptor: FetchDescriptor<T>,
+        describing label: String
+    ) -> [T] {
+        do {
+            return try context.fetch(descriptor)
+        } catch {
+            CoachLog.store.error("\(label) fetch failed: \(error)")
+            return []
+        }
+    }
+
     private func save() {
         guard context.hasChanges else { return }
-        try? context.save()
+        do {
+            try context.save()
+        } catch {
+            // Every mutation on this type funnels through here, so a swallowed
+            // failure is a logged workout the user will never see again.
+            CoachLog.store.error("save failed: \(error)")
+        }
     }
 }

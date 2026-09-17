@@ -1,5 +1,28 @@
 import SwiftUI
 
+/// /exercises/draw — 抽卡复习.
+///
+/// The card picker used to be a home tab, which made an optional review game
+/// look like one of the app's three answers to "what do I do now". It is a
+/// pushed screen reached from 我的计划 instead.
+struct ExerciseDrawView: View {
+    @Binding var path: [Route]
+
+    var body: some View {
+        MobileAppShell {
+            PageHeader(
+                title: "抽卡复习",
+                style: .navBar,
+                onBack: { path.removeLast() }
+            ) {
+                EmptyView()
+            }
+
+            ExerciseDrawTab(path: $path)
+        }
+    }
+}
+
 /// Gym-photo-driven card picker: swipe up to keep, down to replace, then hand
 /// the accepted sequence to the existing coached workout state machine.
 struct ExerciseDrawTab: View {

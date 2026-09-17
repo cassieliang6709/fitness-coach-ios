@@ -58,7 +58,7 @@ struct CardioCoachView: View {
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if session.usesDemoData {
-                WorkoutInputBar(thread: session.cardio) {
+                CoachInputBar(thread: session.cardio) {
                     confirmEnd = true
                 }
             } else {
