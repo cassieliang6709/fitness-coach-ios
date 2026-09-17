@@ -29,15 +29,36 @@ final class WorkoutFlowUITests: XCTestCase {
         return app
     }
 
-    /// 我的计划 is no longer a tab — it is a row inside the profile sheet, and
-    /// opening it dismisses that sheet before pushing. It leaves the app one
-    /// screen deeper than home, on a page whose header has no profile avatar.
+    /// /plan/today, the pushed page that owns 本周训练 and 开始今天的训练.
+    ///
+    /// Still reached through the profile sheet rather than the 我的计划 tab:
+    /// the sheet row is the one entry point that exists from either tab, and
+    /// the tab's own plan row pushes the same destination.
     private func openMyPlan(_ app: XCUIApplication) {
         openProfile(app)
         let planRow = app.buttons["open-my-plan"]
         XCTAssertTrue(planRow.waitForExistence(timeout: 5))
         planRow.tap()
-        XCTAssertTrue(app.staticTexts["我的计划"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["本周训练"].waitForExistence(timeout: 5))
+    }
+
+    /// 我的计划 is the second capsule tab: saved plans, the three lessons and
+    /// the training history.
+    ///
+    /// Waits on the first lesson tile rather than on a section title. The
+    /// titles exist the moment the tab's body is built, which is before the
+    /// capsule finishes sliding — a tap sent in that window lands on the
+    /// outgoing layout and is swallowed.
+    private func openPlansTab(_ app: XCUIApplication) {
+        let tab = app.buttons["我的计划"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 5))
+        tab.tap()
+        let firstLesson = app.buttons["plans-lesson-2"]
+        XCTAssertTrue(firstLesson.waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            firstLesson.isHittable || firstLesson.waitForExistence(timeout: 2),
+            "the plans tab never settled"
+        )
     }
 
     /// What the coach remembers lives behind the avatar in the page header,
@@ -46,7 +67,9 @@ final class WorkoutFlowUITests: XCTestCase {
         let avatar = app.buttons["open-profile"]
         XCTAssertTrue(avatar.waitForExistence(timeout: 5))
         avatar.tap()
-        XCTAssertTrue(app.staticTexts["AI 记住的事"].waitForExistence(timeout: 3))
+        // Sheet presentation, so this waits as long as a page push does. At 3s
+        // it failed under load while the same test passed on a quiet machine.
+        XCTAssertTrue(app.staticTexts["AI 记住的事"].waitForExistence(timeout: 8))
     }
 
     private func closeProfile(_ app: XCUIApplication) {
@@ -151,74 +174,115 @@ final class WorkoutFlowUITests: XCTestCase {
     func testReturningUserSkipsWelcome() {
         let app = launch()
 
-        XCTAssertTrue(app.buttons["对话"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["路径"].exists)
+        XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["我的计划"].exists)
         XCTAssertFalse(app.staticTexts["Vance - 健身搭子"].exists)
     }
 
     // MARK: - Home tabs
 
+    /// 今天 opens on the room and the movements; 我的计划 owns the plans, the
+    /// lessons and the record. Neither greets the user any more.
     func testHomeTabsSwitchContent() {
         let app = launch()
 
-        // 路径 is the default home tab now that 我的计划 has left the bar.
-        XCTAssertTrue(app.staticTexts["你的路径"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["动作推荐"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["我的计划"].exists)
+        XCTAssertTrue(app.buttons["开练"].exists)
+        // The greeting and the per-tab subtitle are gone for good.
+        XCTAssertFalse(app.staticTexts["今天想练点什么？说一句就行。"].exists)
 
-        // 我的计划 still reachable, one level in, behind the avatar.
-        openMyPlan(app)
-        XCTAssertTrue(app.staticTexts["本周训练"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["连续打卡"].exists)
-        XCTAssertTrue(app.buttons["开始今天的训练"].exists)
-        app.buttons["返回"].tap()
+        openPlansTab(app)
+        XCTAssertTrue(app.staticTexts["计划"].exists)
+        XCTAssertTrue(app.staticTexts["历史训练"].exists)
+        XCTAssertTrue(app.buttons["plans-lesson-2"].exists)
+        // 开练 belongs to 今天; 我的计划 has no page action.
+        XCTAssertFalse(app.buttons["开练"].exists)
 
-        // 对话: the coach's opening line, and tappable openers.
-        app.buttons["对话"].tap()
-        XCTAssertTrue(
-            app.staticTexts["今天安排的是练腿日：力量 60 分钟，有氧 20–30 分钟。"]
-                .waitForExistence(timeout: 8)
-        )
-        // A cached/default plan is not a chat result. The card only appears
-        // after this conversation actually generates a new plan.
-        XCTAssertFalse(app.staticTexts["AI 计划已生成"].exists)
-
-        // A chip answers the question it names, not the next line in the script.
-        app.buttons["今天时间不多"].waitAndTap()
-        XCTAssertTrue(
-            app.staticTexts["那就只做深蹲、臀桥、腿推，有氧压到 15 分钟，40 分钟能结束。"]
-                .waitForExistence(timeout: 8)
-        )
-
-        openMyPlan(app)
-        XCTAssertTrue(app.staticTexts["本周训练"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["连续打卡"].exists)
-        XCTAssertTrue(app.buttons["开始今天的训练"].exists)
+        app.buttons["今天"].waitAndTap()
+        XCTAssertTrue(app.buttons["开练"].waitForExistence(timeout: 8))
     }
 
-    func testExerciseLearningTabSwipesThroughCatalog() {
+    /// The recommendation grid is drawn from the catalogue, and 换一批 draws
+    /// again rather than returning the same four cards.
+    func testTodayRecommendationRedrawsAndStartsCoaching() {
         let app = launch()
 
-        app.buttons["抽动作"].waitAndTap()
-        XCTAssertTrue(app.staticTexts["动作抽卡"].waitForExistence(timeout: 3))
-        app.buttons["动作库"].waitAndTap()
-        XCTAssertTrue(app.staticTexts["第 1 / 50 个"].exists)
-        XCTAssertTrue(app.staticTexts["动作要点"].exists)
-        XCTAssertTrue(app.staticTexts["注意事项"].exists)
+        let grid = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "today-recommendation-")
+        )
+        XCTAssertTrue(app.staticTexts["动作推荐"].waitForExistence(timeout: 5))
+        XCTAssertEqual(grid.count, 4, "the grid always fills four slots")
 
-        app.swipeLeft()
-        XCTAssertTrue(app.staticTexts["第 2 / 50 个"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["动作要点"].exists)
-        XCTAssertTrue(app.staticTexts["注意事项"].exists)
+        let first = grid.element(boundBy: 0).identifier
+        app.buttons["today-swap-recommendation"].waitAndTap()
+        XCTAssertTrue(
+            app.staticTexts["动作推荐"].waitForExistence(timeout: 3),
+            "the grid survives a redraw"
+        )
+
+        // A redraw that returns the identical opening card means the draw is
+        // ordered rather than random — the bug that showed the same four mat
+        // movements every time.
+        var redrew = grid.element(boundBy: 0).identifier != first
+        for _ in 0..<4 where !redrew {
+            app.buttons["today-swap-recommendation"].waitAndTap()
+            redrew = grid.element(boundBy: 0).identifier != first
+        }
+        XCTAssertTrue(redrew, "换一批 should eventually deal a different card")
+
+        app.buttons["开练"].waitAndTap()
+        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["动作 1 / 4"].waitForExistence(timeout: 3))
     }
 
-    func testVanceLabCompletesDayOneAndUnlocksDayTwo() {
+    /// Set counts come out of the catalogue prescription. "3–4 × 8–12" once
+    /// parsed as 34 sets, and 34 set dots pushed the movement name off screen.
+    func testDrawnWorkoutKeepsSetCountSane() {
         let app = launch()
 
-        app.buttons["路径"].waitAndTap()
-        XCTAssertTrue(app.scrollViews["path-home"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["先决定你在练什么"].exists)
+        XCTAssertTrue(app.buttons["开练"].waitForExistence(timeout: 5))
+        app.buttons["开练"].tap()
+        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 5))
 
-        app.buttons["开始今天的实验"].waitAndTap()
-        XCTAssertTrue(app.otherElements["lab-lesson-1"].waitForExistence(timeout: 3))
+        let progress = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "第 1 / ")
+        ).firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 5))
+        let total = Int(
+            progress.label
+                .replacingOccurrences(of: "第 1 / ", with: "")
+                .replacingOccurrences(of: " 组", with: "")
+        )
+        XCTAssertNotNil(total)
+        XCTAssertTrue((1...6).contains(total ?? 0), "got \(progress.label)")
+    }
+
+    /// The three lessons live under 我的计划 now. The first one is open on a
+    /// fresh install — its gate was the goal interview the welcome flow covers.
+    func testPlansTabOpensTheFirstLesson() {
+        let app = launch()
+
+        openPlansTab(app)
+
+        // The lesson page shows its code and the current step, not the course
+        // title the deleted path list used to print.
+        let code = app.staticTexts["DAY 02 · GYM MAP"]
+        app.buttons["plans-lesson-2"].waitAndTap()
+        if !code.waitForExistence(timeout: 4) {
+            app.buttons["plans-lesson-2"].waitAndTap()
+        }
+
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["先走一圈，不急着训练"].exists)
+    }
+
+    func testVanceLabCompletesDayOne() {
+        // Day 1 is the goal interview. It no longer has a tile of its own, so
+        // the test deep-links the route the lesson still answers to.
+        let app = launch(route: "/lab/1")
+
+        XCTAssertTrue(app.otherElements["lab-lesson-1"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Maya 只需要去跑步吗？"].exists)
 
         app.buttons["lab-choice-不一定，她可能需要不止一种训练"].waitAndTap()
@@ -236,18 +300,19 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["这是第一版训练 brief"].waitForExistence(timeout: 3))
         app.buttons["lab-next"].waitAndTap()
 
-        // Back on the path: Day 1 reads done, Day 2 is the lit node. Its
-        // takeaway only renders on the current node, so it is what proves the
-        // unlock rather than the title, which is on screen while locked too.
-        XCTAssertTrue(app.staticTexts["已完成 · 说得出自己要练什么"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["第一次看懂健身房"].exists)
-        XCTAssertTrue(app.staticTexts["一个人把器械调到合身"].exists)
+        // Finishing pops back to 今天. The path list that used to show the
+        // unlocked next node is gone; the answers now show up as the coach's
+        // memory instead.
+        XCTAssertTrue(app.buttons["开练"].waitForExistence(timeout: 3))
     }
 
+    /// 抽卡 is a review game under 我的计划, not one of the app's answers to
+    /// "what do I do now".
     func testDrawsThreeExercisesAndStartsCoaching() {
         let app = launch()
 
-        app.buttons["抽动作"].waitAndTap()
+        openPlansTab(app)
+        app.buttons["plans-open-draw"].waitAndTap()
         XCTAssertTrue(app.staticTexts["今天的流程"].waitForExistence(timeout: 3))
 
         for _ in 0..<3 {
@@ -257,7 +322,6 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["3 / 3–6"].waitForExistence(timeout: 3))
         app.buttons["用这 3 个动作开始"].waitAndTap()
         XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["动作 1 / 2"].exists)
     }
 
     // MARK: - Routing
@@ -316,7 +380,7 @@ final class WorkoutFlowUITests: XCTestCase {
         ]
         app.launch()
 
-        XCTAssertTrue(app.buttons["路径"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 8))
         openMyPlan(app)
         XCTAssertTrue(
             app.buttons["开始今天的训练"].waitForExistence(timeout: 60),

@@ -9,6 +9,10 @@ struct RealtimeCoachPanel: View {
     /// Shown rather than hidden: an idle panel with a dead talk button reads as
     /// a broken connection unless it says the user turned it off.
     var isMuted = false
+    /// Drops the placeholder paragraph that stands in for an empty transcript.
+    /// The coaching screen puts the current movement in that space instead, so
+    /// the paragraph left the page with a blank half-screen under it.
+    var hidesEmptyHint = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,7 +96,7 @@ struct RealtimeCoachPanel: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    if session.messages.isEmpty {
+                    if session.messages.isEmpty, !hidesEmptyHint {
                         Text(
                             isMuted
                                 ? "语音陪练关着。点右上角的喇叭开启，教练才会开始听和说。"
@@ -138,12 +142,28 @@ struct RealtimeCoachControls: View {
     var body: some View {
         VStack(spacing: 12) {
             #if DEBUG
-            testAudioRow
+            // Only for the bundled-fixture runs that drive it. It used to show
+            // on every debug build, which put a row of 背 / 累 / 弃 chips above
+            // the text field and the talk button — three stacked rows of
+            // controls under a workout.
+            if Self.usesAudioFixtures {
+                testAudioRow
+            }
             #endif
-            contextField
+            // Muted means no socket, so the field cannot send. A disabled text
+            // input under a disabled talk button is two dead controls.
+            if !isMuted {
+                contextField
+            }
             talkButton
         }
     }
+
+    #if DEBUG
+    private static var usesAudioFixtures: Bool {
+        ProcessInfo.processInfo.arguments.contains("-live-audio-fixture")
+    }
+    #endif
 
     #if DEBUG
     /// Bundled speech fixtures for repeatable end-to-end realtime QA.

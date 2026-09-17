@@ -380,9 +380,7 @@ final class WorkoutSession {
 
     private static func workoutExercise(_ definition: ExerciseDefinition) -> Exercise {
         let parts = definition.prescription.components(separatedBy: "×")
-        let sets = parts.first.flatMap { part in
-            Int(part.filter(\.isNumber))
-        } ?? (definition.category == .cardio ? 1 : 3)
+        let sets = Self.setCount(from: parts, category: definition.category)
         let reps = parts.count > 1
             ? parts.dropFirst().joined(separator: "×").trimmingCharacters(in: .whitespaces)
             : definition.prescription
@@ -397,6 +395,34 @@ final class WorkoutSession {
             equipment: definition.equipmentLabel,
             coachingTips: definition.coachingTips
         )
+    }
+
+    /// Reads the set count out of a catalogue prescription.
+    ///
+    /// Stripping every digit turned "3–4 × 8–12" into 34 sets, and 34 set dots
+    /// widened their row past the screen, which pushed the movement name and
+    /// the metrics off the left edge — the whole coaching page looked broken
+    /// because of this one line.
+    ///
+    /// Some prescriptions also read time-first: "30 秒 × 2" means two sets, not
+    /// thirty. A leading number above `maxSets` is therefore a duration, and
+    /// the count is on the other side of the ×.
+    private static func setCount(from parts: [String], category: ExerciseCategory) -> Int {
+        let maxSets = 6
+        let fallback = category == .cardio ? 1 : 3
+
+        func leadingNumber(_ text: String) -> Int? {
+            Int(text.trimmingCharacters(in: .whitespaces).prefix(while: \.isNumber))
+        }
+
+        guard parts.count > 1 else { return fallback }
+        if let first = leadingNumber(parts[0]), (1...maxSets).contains(first) {
+            return first
+        }
+        if let last = leadingNumber(parts[parts.count - 1]), (1...maxSets).contains(last) {
+            return last
+        }
+        return fallback
     }
 
     /// Asks the coach for a different plan; used by the plan library's explicit
@@ -522,12 +548,19 @@ final class WorkoutSession {
 
     // MARK: - Derived labels
 
+    /// Falls back to the equipment rather than to "自重" when no weight is set.
+    /// A drawn workout carries no weights, so every cable and machine movement
+    /// was labelled 自重 — which is not a lighter claim, it is a wrong one.
     var strengthMetrics: String {
-        let load = currentWeight.map(Format.kg) ?? "自重"
-        let reps =
-            currentExercise.sideBased
-            ? "\(currentExercise.reps) 次 / 侧"
-            : "\(currentExercise.reps) 次"
+        let load =
+            currentWeight.map(Format.kg)
+            ?? currentExercise.libraryEquipmentLabel
+            ?? "自重"
+        // "30–45 秒" already carries its unit; appending 次 produced
+        // "30–45 秒 次".
+        let carriesUnit = currentExercise.reps.contains(where: { !$0.isNumber && $0 != "–" && $0 != "-" })
+        let counted = carriesUnit ? currentExercise.reps : "\(currentExercise.reps) 次"
+        let reps = currentExercise.sideBased ? "\(counted) / 侧" : counted
         return "\(load) · \(reps)"
     }
 

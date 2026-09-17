@@ -46,38 +46,68 @@ struct StrengthCoachView: View {
         }
     }
 
+    /// The transcript only earns the screen once it has something in it.
+    ///
+    /// Live and muted it had nothing, so the page was a small card, a status
+    /// pill, one sentence, and then half a screen of white. The movement fills
+    /// that space instead, and the transcript pushes it up when the coach
+    /// actually says something.
+    private var showsTranscript: Bool {
+        session.usesDemoData
+            ? !session.strength.messages.isEmpty
+            : !realtime.messages.isEmpty
+    }
+
     private var workoutView: some View {
         MobileAppShell {
+            // Back is 结束训练: leaving mid-workout is ending it, and saying so
+            // here removes the fourth stacked row the bottom bar used to carry.
             PageHeader(
                 title: "力量陪练",
                 style: .navBar,
-                onBack: { path.removeLast() }
+                onBack: { confirmEnd = true }
             ) {
                 VoiceToggleButton()
             }
 
-            // Sticky: sits outside the scroll view, so it never moves.
-            CurrentTaskCard(
-                title: session.currentExerciseName,
+            ExerciseFocus(
+                kicker: session.exerciseProgressLabel,
+                name: session.currentExerciseName,
                 metrics: session.strengthMetrics,
-                progressLabel: session.setProgressLabel,
-                secondaryLabel: session.exerciseProgressLabel,
+                setProgress: session.setProgressLabel,
                 venue: session.trainingVenue,
-                exerciseID: session.currentExercise.id,
-                pose: session.isResting ? .drink : .dumbbell
+                exercise: session.currentExercise,
+                tips: session.isResting ? [] : Array(session.currentExercise.libraryCoachingTips.prefix(2)),
+                compact: showsTranscript
             ) {
                 accessory
             }
+            // Without the transcript there is nothing under this block, so it
+            // takes the slack and the illustration grows into it instead of
+            // leaving half a screen of white above the voice bar.
+            .frame(maxHeight: showsTranscript ? nil : .infinity)
 
-            if session.usesDemoData {
-                ChatThread(
-                    messages: session.strength.messages,
-                    isTyping: session.strength.isTyping
-                )
-                .frame(maxHeight: .infinity)
-                .layoutPriority(1)
-            } else {
-                RealtimeCoachPanel(session: realtime, isMuted: !voiceEnabled)
+            if showsTranscript {
+                if session.usesDemoData {
+                    ChatThread(
+                        messages: session.strength.messages,
+                        isTyping: session.strength.isTyping
+                    )
+                    .frame(maxHeight: .infinity)
+                    .layoutPriority(1)
+                } else {
+                    RealtimeCoachPanel(
+                        session: realtime,
+                        isMuted: !voiceEnabled,
+                        hidesEmptyHint: true
+                    )
+                }
+            } else if !session.usesDemoData, voiceEnabled {
+                // Status only — the transcript would be an empty scroll view,
+                // and `realtime-status` has to stay on screen for the live
+                // handshake check. Muted needs no row: the talk button below
+                // already reads 语音已静音, and two of those is one too many.
+                RealtimeStatusRow(session: realtime, isMuted: false)
             }
         } bottom: {
             if session.phase == .strengthComplete {
@@ -94,16 +124,11 @@ struct StrengthCoachView: View {
                 }
             } else {
                 BottomBar {
-                    VStack(spacing: 10) {
-                        RealtimeCoachControls(
-                            session: realtime,
-                            draft: $realtimeDraft,
-                            isMuted: !voiceEnabled
-                        )
-                        Button("结束训练") { confirmEnd = true }
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
+                    RealtimeCoachControls(
+                        session: realtime,
+                        draft: $realtimeDraft,
+                        isMuted: !voiceEnabled
+                    )
                 }
             }
         }
@@ -176,5 +201,125 @@ struct StrengthCoachView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Focus
+
+/// The movement you are on, with the illustration as the subject.
+///
+/// The card this replaces put a 44pt thumbnail in its top-right corner. 今天
+/// had just taught that the illustrations are what you read, so shrinking one
+/// to a corner badge at the moment it matters most was the break in the page.
+private struct ExerciseFocus<Accessory: View>: View {
+    let kicker: String
+    let name: String
+    let metrics: String
+    let setProgress: String
+    let venue: String?
+    let exercise: Exercise
+    let tips: [String]
+    /// Hands the height back to the transcript once the coach is talking.
+    let compact: Bool
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            artwork
+                .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(kicker)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.primary)
+
+                Text(name)
+                    .font(.system(size: compact ? 20 : 25, weight: .bold))
+                    .foregroundStyle(Theme.mainText)
+
+                HStack(spacing: 6) {
+                    Text(metrics)
+                        .font(Theme.bodyStrong)
+                        .foregroundStyle(Theme.secondaryText)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+
+                    if let venue {
+                        Text("·").foregroundStyle(Theme.border)
+                        Text(venue)
+                            .font(Theme.caption)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            Text(setProgress)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.mainText)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+
+            if !tips.isEmpty, !compact {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(tips, id: \.self) { tip in
+                        HStack(alignment: .top, spacing: 8) {
+                            Circle()
+                                .fill(Theme.primary)
+                                .frame(width: 4, height: 4)
+                                .padding(.top, 7)
+                            Text(tip)
+                                .font(Theme.caption)
+                                .foregroundStyle(Theme.mainText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+
+            accessory
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
+    }
+
+    @ViewBuilder
+    private var artwork: some View {
+        if let definition = ExerciseCatalog.exercise(id: exercise.id) {
+            ExerciseArtwork(exercise: definition, size: compact ? 92 : 210)
+        } else {
+            Mascot(pose: .dumbbell, size: compact ? 76 : 170)
+        }
+    }
+}
+
+/// One line of live-coach state, without the transcript under it.
+private struct RealtimeStatusRow: View {
+    let session: RealtimeSession
+    let isMuted: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle()
+                .fill(isMuted ? Theme.secondaryText : Theme.success)
+                .frame(width: 7, height: 7)
+
+            Text(isMuted ? "语音已静音" : session.status.label)
+                .font(Theme.caption)
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+                .accessibilityIdentifier("realtime-status")
+
+            Spacer(minLength: 8)
+
+            if case .failed = session.status, !isMuted {
+                Button("重连") { session.retry() }
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.primary)
+            }
+        }
+        .padding(.horizontal, Theme.pagePadding)
     }
 }
