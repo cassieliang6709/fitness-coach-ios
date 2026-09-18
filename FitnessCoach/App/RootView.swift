@@ -124,7 +124,8 @@ struct RootView: View {
         .environment(labProgress)
         .environment(\.workoutStore, store)
         .tint(Theme.primary)
-        .preferredColorScheme(.light)
+        // No forced appearance. Every colour resolves through the system now,
+        // so dark mode is a matter of not overriding it.
         .onAppear(perform: applyLaunchRoute)
         .task(id: onboarded) {
             if onboarded {

@@ -140,7 +140,7 @@ struct ExerciseDrawTab: View {
                                 .foregroundStyle(Theme.mainText)
                             Image(systemName: "xmark")
                                 .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(Theme.border)
+                                .foregroundStyle(Theme.tertiaryText)
                         }
                         .padding(.horizontal, 8)
                         .padding(.vertical, 5)

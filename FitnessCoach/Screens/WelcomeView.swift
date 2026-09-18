@@ -224,7 +224,7 @@ struct StepIndicator: View {
         HStack(spacing: 6) {
             ForEach(0..<total, id: \.self) { index in
                 Capsule(style: .continuous)
-                    .fill(index <= current ? Theme.primary : Theme.border)
+                    .fill(index <= current ? Theme.primary : Theme.controlFill)
                     .frame(height: 4)
             }
         }

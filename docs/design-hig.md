@@ -196,17 +196,17 @@ iOS 的动态背景色分两套：**system** 和 **grouped**，各有 primary / 
 
 ---
 
-## 四、改动顺序
+## 四、改动顺序与状态
 
-按"改一次见效最多"排：
+全部已完成（2026-09-18）。
 
-1. **Theme 换字号 + 语义色**（一处改动，全 app 生效）。去掉 `FineRow` 的固定行高和 `lineLimit(1)`。
-2. **NavigationStack + navigationTitle** 替换 `PageHeader`。
-3. **TabView** 替换 `CapsuleTabBar`，开练挪进 toolbar。
-4. **List + insetGrouped** 替换 `FineList`，先改器材清单和动作库。
-5. **补深色模式** Color Set。
-
-1 和 2 做完就能看出明显差别。3 到 5 是把手写件换成系统件，风险在于 UI 测试的选择器要跟着改。
+1. ✅ **Theme 换字号 + 语义色**。所有 `Font.system(size:)` 换成系统 text style，所有写死的 hex 换成语义色或 `Color.dynamic(light:dark:)`。`FineRow` 去掉 `frame(height: 44)` 和 `lineLimit(1)`，改成 `padding(.vertical, 11)` + `minHeight`。
+2. ✅ **NavigationStack + navigationTitle**。`PageHeader` 仍然是个 view、16 个调用点一行没改，但它现在不画任何东西，只挂 `.navigationTitle` / `.toolbar` / `.navigationBarTitleDisplayMode`。`MobileAppShell` 不再 `.toolbar(.hidden, for: .navigationBar)`。
+   - 踩到一个坑：modifier 挂在没有内容的 `Group` 上会被 SwiftUI 丢掉。表现是页面有返回按钮但没有标题。解决办法是挂在 `Color.clear.frame(height: 0)` 上。
+3. ✅ **TabView 替换 CapsuleTabBar**。开练挪到今天页自己的 `.safeAreaInset(edge: .bottom)`，标签栏只管导航。
+   - 第二个坑：`TabView` 里面的 `.navigationTitle` 不会传到外层 `NavigationStack`。导航栏配置要挂在 `TabView` 本身上。
+4. ✅ **List + insetGrouped**。器材清单整页换成真 `List` + `Section`（header 带计数、footer 带说明）。`FineList` 保留，但改成画 inset grouped 的样子（`secondarySystemGroupedBackground` 卡片 + 缩进分隔线）——它被用在 `PageScroll` 里面，`List` 不能嵌在 `ScrollView` 里。
+5. ✅ **深色模式**。`Info.plist` 的 `UIUserInterfaceStyle` 从 `Light` 改成 `Automatic`，`RootView` 去掉 `.preferredColorScheme(.light)`。锁死浅色正是 Theme 里能塞满浅色字面量而没人发现的原因。
 
 ---
 

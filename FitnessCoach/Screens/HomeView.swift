@@ -50,38 +50,46 @@ struct HomeView: View {
     }
 
     var body: some View {
-        MobileAppShell {
-            PageHeader(title: tab.label) {
-                HStack(spacing: 6) {
-                    VoiceToggleButton()
-                    ProfileHeaderButton(
-                        memoryCount: activeMemoryCount,
-                        pose: tab == .today ? .point : .idle
-                    ) {
-                        showsProfile = true
-                    }
-                }
-            }
-
-            switch tab {
-            case .today:
+        // A real `TabView`, not a drawing of one. The floating capsule it
+        // replaces had no Liquid Glass, no badges, no minimise-on-scroll, and
+        // no reselect-to-pop — and it sat stacked directly under 开练, so the
+        // bottom of the screen carried a navigation control and an action
+        // wearing the same orange. The tab bar is navigation only now, and the
+        // action rides above it on the 今天 tab's own safe-area inset.
+        TabView(selection: $tab) {
+            tabBody {
                 TodayTab(
                     recommendedIDs: $recommendedIDs,
                     peekID: $peekID,
                     path: $path
                 )
-            case .plans:
-                PlansTab(path: $path)
-            }
-        } bottom: {
-            HomeBottomBar(tab: $tab) {
-                switch tab {
-                case .today:
+                .safeAreaInset(edge: .bottom) {
                     PrimaryButton(title: startTitle, enabled: canStart) {
                         startToday()
                     }
-                case .plans:
-                    EmptyView()
+                    .padding(.horizontal, Theme.pagePadding)
+                    .padding(.bottom, 6)
+                }
+            }
+            .tabItem { Label(HomeTab.today.label, systemImage: HomeTab.today.symbol) }
+            .tag(HomeTab.today)
+
+            tabBody {
+                PlansTab(path: $path)
+            }
+            .tabItem { Label(HomeTab.plans.label, systemImage: HomeTab.plans.symbol) }
+            .tag(HomeTab.plans)
+        }
+        .navigationTitle(tab.label)
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { VoiceToggleButton() }
+            ToolbarItem(placement: .topBarTrailing) {
+                ProfileHeaderButton(
+                    memoryCount: activeMemoryCount,
+                    pose: tab == .today ? .point : .idle
+                ) {
+                    showsProfile = true
                 }
             }
         }
@@ -108,6 +116,17 @@ struct HomeView: View {
             }
         }) {
             ProfileSheet(onOpenPlan: { opensPlanAfterProfile = true })
+        }
+    }
+
+    /// Both tabs share one navigation bar. It is configured on the `TabView`
+    /// rather than inside each tab: navigation modifiers applied within a tab
+    /// do not reach the enclosing stack, which showed up as a home screen with
+    /// no title and no avatar.
+    @ViewBuilder
+    private func tabBody(@ViewBuilder content: () -> some View) -> some View {
+        MobileAppShell {
+            content()
         }
     }
 
@@ -161,32 +180,6 @@ struct HomeView: View {
         }
         session.enterStrength()
         path.append(.strength)
-    }
-}
-
-// MARK: - Bottom
-
-/// The page's action plus the floating tab capsule. Written here rather than
-/// reusing `BottomBar` because the tab bar has to float below the action.
-private struct HomeBottomBar<Action: View>: View {
-    @Binding var tab: HomeTab
-    @ViewBuilder var action: Action
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Divider().overlay(Theme.border)
-
-            if tab == .today {
-                action
-                    .padding(.horizontal, Theme.pagePadding)
-                    .padding(.top, 12)
-            }
-
-            CapsuleTabBar(selection: $tab)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
-        }
-        .background(Theme.background)
     }
 }
 
@@ -633,7 +626,7 @@ private struct PlansTab: View {
                         systemImage: "sparkles"
                     )
                     .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(session.isPlanLoading ? Theme.border : Theme.primary)
+                    .foregroundStyle(session.isPlanLoading ? Theme.tertiaryText : Theme.primary)
                 }
                 .buttonStyle(.plain)
                 .disabled(session.isPlanLoading)
@@ -659,7 +652,7 @@ private struct PlansTab: View {
                             } else {
                                 Image(systemName: "sparkles")
                                     .font(.system(size: 15))
-                                    .foregroundStyle(Theme.border)
+                                    .foregroundStyle(Theme.tertiaryText)
                             }
                         },
                         title: session.canStartWorkout ? session.plan.title : "还没有计划",

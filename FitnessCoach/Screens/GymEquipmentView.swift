@@ -21,75 +21,98 @@ struct GymEquipmentView: View {
     private var profile: UserProfile { store?.profile() ?? UserProfile() }
 
     var body: some View {
-        MobileAppShell {
-            PageHeader(title: "这家有什么", onBack: { path.removeLast() }) {
+        // A real `List`, because this screen is nothing but a list. Section
+        // headers, inset-grouped grouping, separator insets and row growth at
+        // larger text sizes all come from the platform rather than from
+        // `FineList` imitating it.
+        List {
+            ForEach(GymEquipment.zones) { zone in
+                Section {
+                    ForEach(zone.items) { item in
+                        Button {
+                            toggle(item.name)
+                        } label: {
+                            row(for: item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("gym-item-\(item.name)")
+                    }
+                } header: {
+                    HStack {
+                        Text(zone.name)
+                        Spacer()
+                        Text("\(zone.items.filter { owned.contains($0.name) }.count)/\(zone.items.count)")
+                            .monospacedDigit()
+                    }
+                } footer: {
+                    if zone.id == GymEquipment.zones.first?.id {
+                        Text(notice)
+                    }
+                }
+            }
+
+            cameraSection
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("这家有什么")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("恢复标准") {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         owned = Set(GymEquipment.standardNames)
                     }
                 }
-                .font(Theme.rowMeta)
-                .foregroundStyle(Theme.primary)
                 .accessibilityIdentifier("gym-reset-standard")
             }
-
-            PageScroll(spacing: 16, bottomPadding: 12) {
-                FineNotice(text: notice, kind: .info)
-
-                ForEach(GymEquipment.zones) { zone in
-                    zoneSection(zone)
-                }
-
-                cameraSection
-            }
-        } bottom: {
-            BottomBar {
-                PrimaryButton(title: "保存", enabled: !owned.isEmpty) { save() }
-                    .accessibilityIdentifier("gym-save")
-            }
+        }
+        // Above the list rather than under a divider on an opaque strip: the
+        // list scrolls beneath it and the system supplies the edge effect.
+        .safeAreaInset(edge: .bottom) {
+            PrimaryButton(title: "保存", enabled: !owned.isEmpty) { save() }
+                .padding(.horizontal, Theme.pagePadding)
+                .padding(.bottom, 6)
+                .accessibilityIdentifier("gym-save")
         }
         .onAppear(perform: load)
     }
 
-    // MARK: - Sections
+    // MARK: - Rows
 
-    private func zoneSection(_ zone: GymEquipmentZone) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            FineLabel(text: zone.name) {
-                FineDetail(text: "\(zone.items.filter { owned.contains($0.name) }.count)/\(zone.items.count)")
-            }
+    private func row(for item: GymEquipmentItem) -> some View {
+        let has = owned.contains(item.name)
+        return HStack(spacing: 12) {
+            Image(systemName: has ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(has ? Theme.primary : Theme.tertiaryText)
 
-            FineList {
-                ForEach(Array(zone.items.enumerated()), id: \.element.id) { index, item in
-                    Button {
-                        toggle(item.name)
-                    } label: {
-                        FineRow(
-                            showsDivider: index > 0,
-                            leading: { mark(for: item.name) },
-                            title: item.name,
-                            subtitle: nil,
-                            trailing: {
-                                if !owned.contains(item.name) {
-                                    Text("没有")
-                                        .font(Theme.rowMeta)
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                            }
-                        )
-                        .opacity(owned.contains(item.name) ? 1 : 0.55)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("gym-item-\(item.name)")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.name)
+                    .foregroundStyle(has ? Theme.mainText : Theme.secondaryText)
+                // What this one station is the only way to do. Unticking it
+                // removes exactly these, so it is worth saying on the row.
+                if has, !item.enables.isEmpty {
+                    Text(
+                        item.enables
+                            .compactMap { ExerciseCatalog.exercise(id: $0)?.name }
+                            .joined(separator: "、")
+                    )
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondaryText)
                 }
             }
-        }
-    }
+            .fixedSize(horizontal: false, vertical: true)
 
-    private func mark(for name: String) -> some View {
-        Image(systemName: owned.contains(name) ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 17, weight: .regular))
-            .foregroundStyle(owned.contains(name) ? Theme.primary : Theme.border)
+            Spacer(minLength: 8)
+
+            if !has {
+                Text("没有")
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     /// The camera, demoted. It used to be the first thing on the home page; it
@@ -98,23 +121,25 @@ struct GymEquipmentView: View {
     /// that is already mostly right.
     @ViewBuilder private var cameraSection: some View {
         if let vision {
-            VStack(alignment: .leading, spacing: 10) {
-                FineLabel("拍照补充")
-
+            Section {
                 if showsScanner {
                     GymPhotoScanner(vision: vision, goal: profile.goal.label)
 
                     if !vision.confirmedEquipment.isEmpty {
-                        GhostButton(title: "把认出的器材勾上", symbol: "checkmark.circle") {
-                            merge(vision.confirmedEquipment)
-                        }
+                        Button("把认出的器材勾上") { merge(vision.confirmedEquipment) }
+                            .foregroundStyle(Theme.primary)
                     }
                 } else {
-                    GhostButton(title: "拍一张照片认器材", symbol: "camera") {
+                    Button("拍一张照片认器材") {
                         withAnimation(.easeInOut(duration: 0.2)) { showsScanner = true }
                     }
+                    .foregroundStyle(Theme.primary)
                     .accessibilityIdentifier("gym-open-scanner")
                 }
+            } header: {
+                Text("拍照补充")
+            } footer: {
+                Text("点掉一台机器，只会去掉这台机器才能做的动作。")
             }
         }
     }

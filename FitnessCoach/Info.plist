@@ -52,7 +52,10 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<!-- Was Light. Locking the app to one appearance is the reason every
+	     colour in Theme could be a light-mode literal and nobody noticed.
+	     Removed alongside the move to semantic colours. -->
 	<key>UIUserInterfaceStyle</key>
-	<string>Light</string>
+	<string>Automatic</string>
 </dict>
 </plist>

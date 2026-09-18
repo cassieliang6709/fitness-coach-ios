@@ -73,7 +73,7 @@ struct ReviewSummary: View {
 
     private func statusTint(for outcome: ExerciseOutcome) -> Color {
         if outcome.isComplete { return Theme.success }
-        return outcome.isUntouched ? Theme.border : Theme.primary
+        return outcome.isUntouched ? Theme.tertiaryText : Theme.primary
     }
 }
 

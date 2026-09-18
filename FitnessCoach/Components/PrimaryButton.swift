@@ -17,7 +17,7 @@ struct PrimaryButton: View {
                 .frame(height: 52)
                 .background(
                     RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
-                        .fill(enabled ? Theme.primary : Theme.border)
+                        .fill(enabled ? Theme.primary : Theme.controlFill)
                 )
         }
         .buttonStyle(.plain)

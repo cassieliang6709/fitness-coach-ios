@@ -235,7 +235,7 @@ private struct VectorMascot: View {
         case .jogging:
             Image(systemName: "drop.fill")
                 .font(.system(size: size * 0.11))
-                .foregroundStyle(Color(hex: 0x7FB8E8))
+                .foregroundStyle(Color.dynamic(light: 0x7FB8E8, dark: 0x6CA8D8))
                 .offset(x: size * 0.36, y: -size * 0.14)
         case .listening:
             Image(systemName: "music.note")

@@ -29,69 +29,11 @@ enum HomeTab: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
-/// Floating pill navigation. Two capsules inside one capsule — the selected
-/// one slides rather than cross-fades, so the switch reads as one control.
-struct CapsuleTabBar: View {
-    @Binding var selection: HomeTab
-
-    @Namespace private var indicator
-
-    var body: some View {
-        HStack(spacing: 4) {
-            ForEach(HomeTab.allCases) { tab in
-                Button {
-                    guard selection != tab else { return }
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
-                        selection = tab
-                    }
-                } label: {
-                    segment(for: tab)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.label)
-                .accessibilityAddTraits(selection == tab ? [.isSelected, .isButton] : .isButton)
-            }
-        }
-        .padding(3)
-        .background(
-            Capsule(style: .continuous)
-                .fill(Theme.background)
-                .overlay(Capsule(style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-        )
-        .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
-    }
-
-    /// `minWidth` rather than `maxWidth: .infinity`: the bar stays a compact
-    /// floating pill instead of stretching edge to edge, but both halves are
-    /// the same width. Sized by their own labels the pill changed width as it
-    /// slid, which read as two controls rather than one.
-    @ViewBuilder
-    private func segment(for tab: HomeTab) -> some View {
-        let active: Bool = selection == tab
-        let tint: Color = active ? .white : Theme.secondaryText
-
-        HStack(spacing: 5) {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12.5, weight: .medium))
-            Text(tab.label)
-                .font(.system(size: 14, weight: active ? .semibold : .medium))
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 12)
-        .frame(minWidth: 104)
-        .frame(height: 40)
-        .background {
-            if active {
-                Capsule(style: .continuous)
-                    .fill(Theme.primary)
-                    .matchedGeometryEffect(id: "tab-pill", in: indicator)
-            }
-        }
-        .contentShape(Capsule(style: .continuous))
-    }
-}
-
-#Preview {
-    @Previewable @State var tab = HomeTab.today
-    return CapsuleTabBar(selection: $tab).padding()
-}
+// The floating capsule that used to live here is gone. It was two capsules
+// inside a capsule with a sliding matched-geometry pill, and it cost the app
+// everything the real tab bar provides: the Liquid Glass material, the badge
+// API, the minimise-on-scroll behaviour, the selected-tab accessibility trait
+// the system sets for you, and the reselect-to-pop-to-root gesture people
+// already know. `HomeView` uses a `TabView` now.
+//
+// <https://developer.apple.com/design/human-interface-guidelines/tab-bars>

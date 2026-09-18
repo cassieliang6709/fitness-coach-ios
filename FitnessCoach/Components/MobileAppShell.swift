@@ -22,8 +22,10 @@ struct MobileAppShell<Content: View, Bottom: View>: View {
             }
         }
         .fadeIn()
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
+        // The navigation bar is no longer hidden. Every screen used to turn it
+        // off and draw its own; `PageHeader` now configures the real one, which
+        // is where the large title, the scroll edge effect and the back-swipe
+        // come from.
     }
 }
 
@@ -103,11 +105,16 @@ struct FineDetail: View {
     }
 }
 
-/// A list of `FineRow`s separated by hairlines rather than gaps.
+/// One section of an inset-grouped list.
 ///
-/// The divider is drawn by the container, not the row, so a selected row can
-/// suppress the line above and below it without every row needing to know
-/// where it sits.
+/// Draws what `List(.insetGrouped)` draws: rows on `secondarySystemGrouped`
+/// over the page's `systemGrouped`, corner-rounded as a block, separators
+/// inset to the text rather than run edge to edge.
+///
+/// Not an actual `List`, because every screen here puts its list inside a
+/// `PageScroll` alongside other content, and a `List` cannot nest in a
+/// `ScrollView`. The screens whose entire body is a list — the equipment
+/// checklist, the exercise library — use the real thing.
 struct FineList<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -115,6 +122,10 @@ struct FineList<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
+        .background(
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .fill(Theme.surface)
+        )
     }
 }
 
@@ -135,7 +146,11 @@ struct FineRow<Leading: View, Trailing: View>: View {
             if showsDivider && !selected {
                 Rectangle()
                     .fill(Theme.hairline)
-                    .frame(height: 1)
+                    .frame(height: 0.5)
+                    // Inset to where the text starts, the way a system list
+                    // separator is. Run full width it boxes the row in; inset
+                    // it reads as a break between two lines of one thing.
+                    .padding(.leading, Theme.rowThumb + 10)
             }
 
             HStack(spacing: 10) {
@@ -150,21 +165,26 @@ struct FineRow<Leading: View, Trailing: View>: View {
                     Text(title)
                         .font(Theme.rowTitle)
                         .foregroundStyle(Theme.mainText)
-                        .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
                             .font(Theme.rowMeta)
                             .foregroundStyle(Theme.secondaryText)
-                            .lineLimit(1)
                     }
                 }
+                // Was `lineLimit(1)` on both lines inside a `frame(height: 44)`.
+                // At 17pt that already crowds a two-part subtitle, and at the
+                // larger accessibility sizes it clipped 坐姿绳索划船 to three
+                // characters — the exact failure the Typography guidance calls
+                // out. The row grows instead.
+                .fixedSize(horizontal: false, vertical: true)
 
                 Spacer(minLength: 8)
 
                 trailing
             }
-            .padding(.horizontal, selected ? 10 : 0)
-            .frame(height: Theme.rowHeight)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(minHeight: Theme.rowMinHeight)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(selected ? Theme.lightOrange : .clear)
@@ -207,7 +227,7 @@ struct FineChevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Theme.border)
+            .foregroundStyle(Theme.tertiaryText)
     }
 }
 
@@ -219,7 +239,9 @@ struct FineChip: View {
     var body: some View {
         Text(text)
             .font(Theme.chipLabel)
-            .foregroundStyle(selected ? Color(hex: 0x9A4A1C) : Theme.secondaryText)
+            .foregroundStyle(
+                selected ? Color.dynamic(light: 0x9A4A1C, dark: 0xFFB08A) : Theme.secondaryText
+            )
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(
@@ -269,16 +291,16 @@ struct FineNotice: View {
     private var foreground: Color {
         switch kind {
         case .info: return Theme.secondaryText
-        case .warning: return Color(hex: 0x7A5418)
-        case .good: return Color(hex: 0x2C6B45)
+        case .warning: return Color.dynamic(light: 0x7A5418, dark: 0xF0C479)
+        case .good: return Color.dynamic(light: 0x2C6B45, dark: 0x7FD9A3)
         }
     }
 
     private var background: Color {
         switch kind {
         case .info: return Theme.surface
-        case .warning: return Color(hex: 0xFDF8EE)
-        case .good: return Color(hex: 0xF1F8F3)
+        case .warning: return Color.dynamic(light: 0xFDF8EE, dark: 0x2B2214)
+        case .good: return Color.dynamic(light: 0xF1F8F3, dark: 0x142219)
         }
     }
 }

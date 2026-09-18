@@ -8,7 +8,7 @@ struct WorkoutProgress: View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(Theme.border)
+                    .fill(Theme.controlFill)
                 Capsule(style: .continuous)
                     .fill(Theme.primary)
                     .frame(width: max(0, min(1, value)) * proxy.size.width)
@@ -30,7 +30,7 @@ struct SetProgressDots: View {
                 let done = index < completed
                 ZStack {
                     Circle()
-                        .fill(done ? Theme.success : Theme.border)
+                        .fill(done ? Theme.success : Theme.controlFill)
                     if done {
                         Image(systemName: "checkmark")
                             .font(.system(size: 8, weight: .bold))

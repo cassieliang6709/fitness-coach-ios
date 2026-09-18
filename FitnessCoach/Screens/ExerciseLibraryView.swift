@@ -381,7 +381,7 @@ private extension ExerciseLevel {
         switch self {
         case .beginner: return Theme.success
         case .intermediate: return Theme.primary
-        case .advanced: return Color(hex: 0x7C3AED)
+        case .advanced: return Color.dynamic(light: 0x7C3AED, dark: 0xB794F6)
         }
     }
 }

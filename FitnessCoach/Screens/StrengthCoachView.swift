@@ -554,7 +554,7 @@ private struct ExerciseFocus<Accessory: View>: View {
                         .contentTransition(.numericText())
 
                     if let venue {
-                        Text("·").foregroundStyle(Theme.border)
+                        Text("·").foregroundStyle(Theme.tertiaryText)
                         Text(venue)
                             .font(Theme.caption)
                             .foregroundStyle(Theme.secondaryText)

@@ -323,7 +323,7 @@ private struct MemoryRow: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: record.category.symbol)
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(muted ? Theme.border : Theme.primary)
+                    .foregroundStyle(muted ? Theme.tertiaryText : Theme.primary)
                     .frame(width: 16, height: 18)
 
                 Text(record.text)
@@ -366,11 +366,10 @@ struct ProfileHeaderButton: View {
                             .padding(.horizontal, 5)
                             .frame(minWidth: 16, minHeight: 16)
                             .background(Capsule(style: .continuous).fill(Theme.primary))
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(Theme.background, lineWidth: 1.5)
-                            )
-                            .offset(x: 4, y: -2)
+                            // Kept inside the avatar's own bounds. Offset
+                            // outwards it was clipped by the toolbar's Liquid
+                            // Glass capsule, which shows only what fits.
+                            .offset(x: 2, y: -1)
                     }
                 }
         }
