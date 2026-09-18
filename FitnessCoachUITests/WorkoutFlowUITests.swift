@@ -392,14 +392,14 @@ final class WorkoutFlowUITests: XCTestCase {
 
         openPlansTab(app)
         app.buttons["plans-open-draw"].waitAndTap()
-        XCTAssertTrue(app.staticTexts["今天的流程"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["还差 3 个"].waitForExistence(timeout: 3))
 
         for _ in 0..<3 {
-            app.buttons["上滑加入"].waitAndTap()
+            app.buttons["加入"].waitAndTap()
         }
 
-        XCTAssertTrue(app.staticTexts["3 / 3–6"].waitForExistence(timeout: 3))
-        app.buttons["用这 3 个动作开始"].waitAndTap()
+        XCTAssertTrue(app.staticTexts["可以开练了"].waitForExistence(timeout: 3))
+        app.buttons["用这 3 个动作开练"].waitAndTap()
         XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 5))
     }
 

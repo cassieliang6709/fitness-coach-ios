@@ -9,29 +9,22 @@ struct ExerciseDrawView: View {
     @Binding var path: [Route]
 
     var body: some View {
-        MobileAppShell {
-            PageHeader(
-                title: "抽卡复习",
-                style: .navBar,
-                onBack: { path.removeLast() }
-            ) {
-                EmptyView()
-            }
-
-            ExerciseDrawTab(path: $path)
-        }
+        ExerciseDrawTab(path: $path)
     }
 }
 
-/// Gym-photo-driven card picker: swipe up to keep, down to replace, then hand
-/// the accepted sequence to the existing coached workout state machine.
+/// Deal a movement, keep it or pass on it, hand the kept sequence to the same
+/// coached workout the rest of the app runs.
+///
+/// The screen used to open on a camera row — 先拍一下健身房 — which is no
+/// longer how the app learns what is in the room. The pool comes from the
+/// equipment checklist through `ExerciseCatalog.available(for:)`, so there is
+/// nothing to ask here: the cards are already ones this gym can do.
 struct ExerciseDrawTab: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.workoutStore) private var store
     @Binding var path: [Route]
 
-    @State private var vision = GymVision(userID: InstallIdentity.current)
-    @State private var showsScanner = false
     @State private var selectedIDs: [String] = []
     @State private var candidateID: String?
     @State private var cardOffset: CGFloat = 0
@@ -49,26 +42,24 @@ struct ExerciseDrawTab: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                photoEntry
+        MobileAppShell {
+            PageHeader(
+                title: "抽卡复习",
+                style: .navBar,
+                onBack: { path.removeLast() }
+            ) {
+                FineDetail(
+                    text: progressLabel,
+                    tint: selected.count >= 3 ? Theme.success : Theme.secondaryText
+                )
+            }
 
-                if showsScanner, let vision {
-                    GymPhotoScanner(vision: vision, goal: profile.goal.label)
-
-                    if vision.result != nil {
-                        Button("按识别到的器械重新抽") {
-                            selectedIDs = []
-                            dealNext()
-                        }
-                        .font(Theme.bodyStrong)
-                        .foregroundStyle(Theme.primary)
-                        .frame(maxWidth: .infinity, minHeight: Theme.tapTarget)
-                        .background(Capsule().fill(Theme.lightOrange))
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                if !selected.isEmpty {
+                    keptStrip
                 }
 
-                selectionSummary
+                Spacer(minLength: 0)
 
                 if let candidate {
                     DrawCandidateCard(exercise: candidate)
@@ -89,143 +80,121 @@ struct ExerciseDrawTab: View {
                                 }
                         )
                         .accessibilityIdentifier("draw-candidate-\(candidate.id)")
-
-                    decisionRow(candidate)
+                } else {
+                    Text("这间房里的动作抽完了")
+                        .font(Theme.rowMeta)
+                        .foregroundStyle(Theme.secondaryText)
+                        .frame(maxWidth: .infinity)
                 }
 
-                if selected.count >= 3 {
-                    PrimaryButton(title: "用这 \(selected.count) 个动作开始") {
-                        guard session.configureDrawnWorkout(selected) else { return }
-                        session.enterStrength()
-                        path.append(.strength)
-                    }
-                    .accessibilityIdentifier("start-drawn-workout")
-                }
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.pagePadding)
-            .padding(.bottom, 12)
+            .frame(maxHeight: .infinity, alignment: .top)
+        } bottom: {
+            BottomBar {
+                VStack(spacing: 8) {
+                    if let candidate {
+                        decisionRow(candidate)
+                    }
+
+                    if selected.count >= 3 {
+                        PrimaryButton(title: "用这 \(selected.count) 个动作开练") {
+                            guard session.configureDrawnWorkout(selected) else { return }
+                            session.enterStrength()
+                            path.append(.strength)
+                        }
+                        .accessibilityIdentifier("start-drawn-workout")
+                    }
+                }
+            }
         }
-        .scrollIndicators(.hidden)
         .onAppear {
             if candidateID == nil { dealNext() }
         }
     }
 
-    private var photoEntry: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.2)) { showsScanner.toggle() }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Theme.primary)
-                    .frame(width: 42, height: 42)
-                    .background(Circle().fill(Theme.lightOrange))
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("先拍一下健身房")
-                        .font(Theme.bodyStrong)
-                        .foregroundStyle(Theme.mainText)
-                    Text(vision == nil ? "识别服务未配置，也可以直接抽动作" : "识别器械后，只抽现场能做的动作")
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-
-                Spacer()
-                Image(systemName: showsScanner ? "chevron.up" : "chevron.down")
-                    .foregroundStyle(Theme.secondaryText)
-            }
-        }
-        .buttonStyle(.plain)
-        .card(filled: Theme.surface, padding: 12)
-        .disabled(vision == nil)
-        .accessibilityIdentifier("draw-photo-entry")
+    /// `0 / 3–6` asked the reader to work out what was wanted. This says it.
+    private var progressLabel: String {
+        let short = 3 - selected.count
+        if short > 0 { return "还差 \(short) 个" }
+        if selected.count >= 6 { return "满了" }
+        return "可以开练了"
     }
 
-    private var selectionSummary: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("今天的流程")
-                    .font(Theme.cardTitle)
-                    .foregroundStyle(Theme.mainText)
-                Spacer()
-                Text("\(selected.count) / 3–6")
-                    .font(Theme.caption)
-                    .foregroundStyle(selected.count >= 3 ? Theme.success : Theme.secondaryText)
-                    .monospacedDigit()
-            }
-
-            if selected.isEmpty {
-                Text("上滑加入 · 下滑换一个")
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Array(selected.enumerated()), id: \.element.id) { index, exercise in
-                            HStack(spacing: 5) {
-                                Text("\(index + 1)")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Theme.primary)
-                                Text(exercise.name)
-                                    .font(Theme.caption)
-                                    .foregroundStyle(Theme.mainText)
-                                Button {
-                                    selectedIDs.removeAll { $0 == exercise.id }
-                                    dealNext()
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.horizontal, 10)
-                            .frame(height: 32)
-                            .background(Capsule().fill(Theme.lightOrange))
+    private var keptStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(selected.enumerated()), id: \.element.id) { index, exercise in
+                    Button {
+                        selectedIDs.removeAll { $0 == exercise.id }
+                        dealNext()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text("\(index + 1)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Theme.primary)
+                                .monospacedDigit()
+                            Text(exercise.name)
+                                .font(Theme.chipLabel)
+                                .foregroundStyle(Theme.mainText)
+                            Image(systemName: "xmark")
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(Theme.border)
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+                                .fill(Theme.lightOrange)
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
             }
+            .padding(.vertical, 2)
         }
     }
 
+    /// 加入 is the decision; 换一个 is getting out of the way of it. Equal
+    /// halves made them read as a genuine either/or, so the quiet one is
+    /// pinned narrow and 加入 takes everything that is left.
     private func decisionRow(_ exercise: ExerciseDefinition) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button {
                 replaceCandidate()
             } label: {
-                Label("下滑换掉", systemImage: "arrow.down")
-                    .frame(maxWidth: .infinity, minHeight: Theme.tapTarget)
+                Text("换一个")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.secondaryText)
+                    .frame(width: 104, height: 46)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+                            .fill(Theme.surface)
+                    )
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.secondaryText)
-            .background(Capsule().fill(Theme.surface))
 
             Button {
                 accept(exercise)
             } label: {
-                Label("上滑加入", systemImage: "arrow.up")
-                    .frame(maxWidth: .infinity, minHeight: Theme.tapTarget)
+                Text("加入")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(
+                        RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous)
+                            .fill(Theme.primary)
+                    )
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(Capsule().fill(Theme.primary))
             .disabled(selected.count >= 6)
         }
     }
 
     private var pool: [ExerciseDefinition] {
-        // The equipment gate lives in `available(for:)` now, driven by the
-        // checklist. A scan taken in this session narrows it further, and only
-        // while the scan is on screen.
-        let safe = ExerciseCatalog.available(for: profile)
-        let scanned = GymEquipment.equipment(for: vision?.confirmedEquipment ?? [])
-        guard !scanned.isEmpty else { return safe }
-        return safe.filter { exercise in
-            !exercise.equipment.isDisjoint(with: scanned)
-                || exercise.equipment.contains(.bodyweight)
-                || exercise.equipment.contains(.mat)
-        }
+        ExerciseCatalog.available(for: profile)
     }
 
     private func accept(_ exercise: ExerciseDefinition) {
@@ -257,41 +226,46 @@ struct ExerciseDrawTab: View {
     }
 }
 
+/// The dealt card. Picture, name, what it trains, two cues — and nothing else.
+///
+/// It used to carry a 2pt orange border, a 力量 pill, a 进阶 label and two
+/// black filled checkmarks, which is four kinds of emphasis competing over one
+/// movement. The illustration is the card; the border was drawing a frame
+/// around a frame.
 private struct DrawCandidateCard: View {
     let exercise: ExerciseDefinition
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(exercise.category.label)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Theme.primary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(Capsule().fill(Theme.lightOrange))
-                Spacer()
-                Text(exercise.level.label)
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-            }
-
-            ExerciseArtwork(exercise: exercise, size: 172)
+        VStack(alignment: .leading, spacing: 0) {
+            ExerciseArtwork(exercise: exercise, size: 230)
                 .frame(maxWidth: .infinity)
 
             Text(exercise.name)
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(Theme.mainText)
-            Text("\(exercise.muscleLabel) · \(exercise.equipmentLabel)")
-                .font(Theme.caption)
+
+            Text("\(exercise.muscleLabel) · \(exercise.equipmentLabel) · \(exercise.prescription)")
+                .font(Theme.rowMeta)
                 .foregroundStyle(Theme.secondaryText)
                 .lineLimit(2)
+                .padding(.top, 3)
 
-            ForEach(exercise.coachingTips.prefix(2), id: \.self) { tip in
-                Label(tip, systemImage: "checkmark.circle.fill")
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.mainText)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(exercise.coachingTips.prefix(2), id: \.self) { tip in
+                    HStack(alignment: .top, spacing: 8) {
+                        Rectangle()
+                            .fill(Theme.primary)
+                            .frame(width: 7, height: 1)
+                            .padding(.top, 8)
+                        Text(tip)
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.mainText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.vertical, 4)
+                }
             }
+            .padding(.top, 10)
         }
-        .card(selected: true, padding: 14)
     }
 }
