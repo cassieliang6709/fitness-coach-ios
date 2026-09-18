@@ -8,6 +8,7 @@ enum Route: Hashable {
     case myPlan
     case exerciseLibrary
     case exerciseDraw
+    case gymEquipment
     case exerciseDetail(String)
     case labLesson(Int)
     case finalLab
@@ -23,6 +24,7 @@ enum Route: Hashable {
         case .myPlan: return "/plan/today"
         case .exerciseLibrary: return "/exercises"
         case .exerciseDraw: return "/exercises/draw"
+        case .gymEquipment: return "/gym"
         case .exerciseDetail(let id): return "/exercises/\(id)"
         case .labLesson(let day): return "/lab/\(day)"
         case .finalLab: return "/lab/final"
@@ -60,7 +62,8 @@ enum Route: Hashable {
     }
 
     static let all: [Route] = [
-        .home, .plans, .myPlan, .exerciseLibrary, .exerciseDraw, .labLesson(1), .finalLab,
+        .home, .plans, .myPlan, .exerciseLibrary, .exerciseDraw, .gymEquipment, .labLesson(1),
+        .finalLab,
         .legDay, .strength, .cardio, .review,
     ]
 
@@ -98,6 +101,8 @@ struct RootView: View {
                         ExerciseLibraryView(path: $path)
                     case .exerciseDraw:
                         ExerciseDrawView(path: $path)
+                    case .gymEquipment:
+                        GymEquipmentView(path: $path)
                     case .exerciseDetail(let id):
                         ExerciseDetailView(exerciseID: id, path: $path)
                     case .labLesson(let day):

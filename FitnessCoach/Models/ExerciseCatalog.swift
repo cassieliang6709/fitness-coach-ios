@@ -184,6 +184,10 @@ struct ExerciseDefinition: Identifiable, Hashable {
     func isAvailable(for profile: UserProfile) -> Bool {
         supportedVenues.contains(profile.venue)
             && contraindications.isDisjoint(with: Set(profile.conditions))
+            // The equipment gate sits here rather than in each caller, so the
+            // library, the draw deck, the recommendation grid and the generated
+            // plan all describe the same room. Untouched checklist, no gate.
+            && profile.allows(self)
     }
 }
 

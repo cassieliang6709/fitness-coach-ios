@@ -215,30 +215,16 @@ struct ExerciseDrawTab: View {
     }
 
     private var pool: [ExerciseDefinition] {
+        // The equipment gate lives in `available(for:)` now, driven by the
+        // checklist. A scan taken in this session narrows it further, and only
+        // while the scan is on screen.
         let safe = ExerciseCatalog.available(for: profile)
-        let detected = detectedEquipment
-        guard !detected.isEmpty else { return safe }
+        let scanned = GymEquipment.equipment(for: vision?.confirmedEquipment ?? [])
+        guard !scanned.isEmpty else { return safe }
         return safe.filter { exercise in
-            !exercise.equipment.isDisjoint(with: detected)
+            !exercise.equipment.isDisjoint(with: scanned)
                 || exercise.equipment.contains(.bodyweight)
                 || exercise.equipment.contains(.mat)
-        }
-    }
-
-    private var detectedEquipment: Set<ExerciseEquipment> {
-        guard let vision else { return [] }
-        return vision.confirmedEquipment.reduce(into: Set<ExerciseEquipment>()) { result, raw in
-            let name = raw.lowercased()
-            if name.contains("哑铃") || name.contains("dumbbell") { result.insert(.dumbbell) }
-            if name.contains("壶铃") || name.contains("kettlebell") { result.insert(.kettlebell) }
-            if name.contains("杠铃") || name.contains("barbell") { result.insert(.barbell) }
-            if name.contains("龙门") || name.contains("绳索") || name.contains("cable") { result.insert(.cable) }
-            if name.contains("单杠") || name.contains("pull-up") { result.insert(.pullUpBar) }
-            if name.contains("训练凳") || name.contains("bench") { result.insert(.bench) }
-            if name.contains("弹力带") || name.contains("band") { result.insert(.resistanceBand) }
-            if name.contains("跑步机") || name.contains("单车") || name.contains("椭圆") || name.contains("划船机") || name.contains("cardio") { result.insert(.cardioMachine) }
-            if name.contains("战绳") || name.contains("battle rope") { result.insert(.battleRope) }
-            if name.contains("器械") || name.contains("machine") { result.insert(.machine) }
         }
     }
 

@@ -183,28 +183,12 @@ final class WorkoutSession {
         return left.0.id < right.0.id
     }
 
-    /// Equipment the user has confirmed for where they train.
+    /// Equipment the user has confirmed for where they train. Resolved by
+    /// `GymEquipment`, which is also what the checklist writes and what the
+    /// catalogue filter reads — three copies of this substring table used to
+    /// drift apart.
     private var ownedEquipment: Set<ExerciseEquipment> {
-        let names = store.profile()?.equipment ?? []
-        return names.reduce(into: Set<ExerciseEquipment>()) { result, raw in
-            let name = raw.lowercased()
-            if name.contains("哑铃") || name.contains("dumbbell") { result.insert(.dumbbell) }
-            if name.contains("壶铃") || name.contains("kettlebell") { result.insert(.kettlebell) }
-            if name.contains("杠铃") || name.contains("barbell") { result.insert(.barbell) }
-            if name.contains("龙门") || name.contains("绳索") || name.contains("cable") {
-                result.insert(.cable)
-            }
-            if name.contains("单杠") || name.contains("pull-up") { result.insert(.pullUpBar) }
-            if name.contains("训练凳") || name.contains("bench") { result.insert(.bench) }
-            if name.contains("弹力带") || name.contains("band") { result.insert(.resistanceBand) }
-            if name.contains("跑步机") || name.contains("单车") || name.contains("椭圆")
-                || name.contains("划船机") || name.contains("cardio")
-            {
-                result.insert(.cardioMachine)
-            }
-            if name.contains("战绳") || name.contains("battle rope") { result.insert(.battleRope) }
-            if name.contains("器械") || name.contains("machine") { result.insert(.machine) }
-        }
+        GymEquipment.equipment(for: store.profile()?.equipment ?? [])
     }
 
     /// Replaces the movement in progress, keeping the sets already logged.

@@ -141,8 +141,39 @@ struct UserProfile: Hashable {
     var conditions: [BodyCondition] = []
     var style: AIStyle = .practical
     var equipment: [String] = []
+    /// Set once the user has confirmed the equipment checklist, so the
+    /// recommendation filter knows the difference between "this gym has
+    /// nothing" and "nobody has told us yet".
+    var gymEquipmentEdited: Bool = false
 
     var weeklyTarget: Int { goal.weeklyTarget }
+
+    /// Equipment classes the room has, or every class while the checklist is
+    /// still untouched — an unanswered question must not narrow the catalogue.
+    /// Only the checklist gates the catalogue. A photo taken during onboarding
+    /// fills this field too, and a photo of one corner of the room is not a
+    /// statement that the rest of the room is empty.
+    var availableEquipment: Set<ExerciseEquipment>? {
+        guard gymEquipmentEdited else { return nil }
+        return GymEquipment.equipment(for: equipment)
+    }
+
+    /// Movements whose one station the user has marked absent.
+    var blockedExerciseIDs: Set<String> {
+        guard gymEquipmentEdited else { return [] }
+        return GymEquipment.blockedExerciseIDs(owned: equipment)
+    }
+
+    /// Whether the room can serve a movement at all.
+    func allows(_ exercise: ExerciseDefinition) -> Bool {
+        if blockedExerciseIDs.contains(exercise.id) { return false }
+        guard let owned = availableEquipment, !owned.isEmpty else { return true }
+        // Bodyweight and mat work needs the floor, which every room has.
+        if exercise.equipment.contains(.bodyweight) || exercise.equipment.contains(.mat) {
+            return true
+        }
+        return !exercise.equipment.isDisjoint(with: owned)
+    }
 
     /// One-line summary shown on the plan tab.
     var summary: String {

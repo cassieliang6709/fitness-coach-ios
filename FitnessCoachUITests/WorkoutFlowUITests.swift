@@ -100,6 +100,47 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["高脚杯深蹲"].exists)
     }
 
+    // MARK: - 器材清单
+
+    /// The checklist is the whole equipment story now: what it says the gym
+    /// has is what the catalogue offers. Unticking one station has to remove
+    /// that station's movements and leave the rest of the room alone.
+    func testGymChecklistRemovesOnlyTheMissingMachine() {
+        let app = launch(route: "/gym")
+
+        XCTAssertTrue(app.staticTexts["这家有什么"].waitForExistence(timeout: 5))
+        // Opens prefilled, so 保存 without touching anything is a valid answer.
+        XCTAssertTrue(app.staticTexts["按乐刻标准配置勾好了。这家没有的，点掉它。"].exists)
+        XCTAssertTrue(app.staticTexts["3/4"].exists)
+
+        // 龙门架 is the only thing in a 乐刻 room that can do 绳索面拉;
+        // 高位下拉 is also a cable stack and stays.
+        let cableStack = app.buttons["gym-item-龙门架"]
+        XCTAssertTrue(cableStack.exists)
+        cableStack.tap()
+        app.buttons["gym-save"].tap()
+
+        XCTAssertTrue(app.buttons["today-open-gym"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["这家有 16 件器材"].exists)
+
+        // Reached in-app rather than by relaunching: `-uitest` hands every
+        // launch a fresh in-memory store, so a second launch would not
+        // remember the checklist that was just saved.
+        openPlansTab(app)
+        app.buttons["plans-open-library"].tap()
+
+        let search = app.textFields["搜索动作、部位或器械"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("绳索面拉")
+        XCTAssertTrue(app.staticTexts["没有匹配的动作"].waitForExistence(timeout: 3))
+
+        // 高位下拉 runs off its own stack, which is still ticked.
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        search.typeText("高位下拉")
+        XCTAssertTrue(app.staticTexts["高位下拉"].waitForExistence(timeout: 3))
+    }
+
     func testExerciseLibraryUsesExerciseSpecificArtwork() {
         let app = launch(route: "/exercises")
 
@@ -147,7 +188,7 @@ final class WorkoutFlowUITests: XCTestCase {
         app.buttons["继续"].tap()
 
         XCTAssertTrue(app.staticTexts["平时在哪训练？"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["拍下你常用的器械"].exists)
+        XCTAssertTrue(app.staticTexts["常去乐刻"].exists)
         app.buttons["option-家里"].tap()
         app.buttons["继续"].tap()
 

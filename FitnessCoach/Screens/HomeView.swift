@@ -194,9 +194,9 @@ private struct HomeBottomBar<Action: View>: View {
 
 /// Where you are, what you own, what to do now — in that order.
 ///
-/// The camera is the first thing on the page rather than a collapsed row inside
-/// a third tab. Recognising the room is what makes the movements below it
-/// correct, so it cannot be the hardest thing on screen to find.
+/// The room comes first because it is what makes the movements below it
+/// correct. It used to come first as a camera; it is now a row that opens the
+/// equipment checklist, which is both faster and right more often.
 private struct TodayTab: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.workoutStore) private var store
@@ -204,29 +204,12 @@ private struct TodayTab: View {
     @Binding var peekID: String?
     @Binding var path: [Route]
 
-    @State private var vision = GymVision(userID: InstallIdentity.current)
-    @State private var showsScanner = false
-
     private var profile: UserProfile { store?.profile() ?? UserProfile() }
 
     var body: some View {
         PageScroll(spacing: 14, bottomPadding: 12) {
-            PlaceRow(
-                equipment: knownEquipment,
-                scannerOpen: showsScanner,
-                canScan: vision != nil
-            ) {
-                withAnimation(.easeInOut(duration: 0.2)) { showsScanner.toggle() }
-            }
-
-            if showsScanner, let vision {
-                GymPhotoScanner(vision: vision, goal: profile.goal.label)
-
-                if vision.result != nil {
-                    GhostButton(title: "按认出的器材重新推荐", symbol: "arrow.clockwise") {
-                        recommend()
-                    }
-                }
+            PlaceRow(equipment: profile.equipment, confirmed: profile.gymEquipmentEdited) {
+                path.append(.gymEquipment)
             }
 
             PlanRow(plan: session.plan, hasPlan: session.canStartWorkout) {
@@ -248,12 +231,9 @@ private struct TodayTab: View {
         .onAppear {
             if recommendedIDs.isEmpty { recommend() }
         }
-    }
-
-    /// Names the user already confirmed, from onboarding or a later scan. The
-    /// scanner's own result is only authoritative until it is saved.
-    private var knownEquipment: [String] {
-        vision?.result == nil ? profile.equipment : (vision?.confirmedEquipment ?? [])
+        // The checklist can remove the machine a card was standing on, so the
+        // grid is redrawn when the room changes rather than on next launch.
+        .onChange(of: profile.equipment) { _, _ in recommend() }
     }
 
     // MARK: Recommendation
@@ -265,7 +245,10 @@ private struct TodayTab: View {
     /// In catalogue order the first matches are always the warm-up block, so
     /// the grid opened on four mat movements and 换一批 returned the same four.
     private func recommend() {
-        let pool = ExerciseCatalog.available(for: profile).filter { fits($0) }
+        // `available(for:)` already drops what the room cannot do — the
+        // equipment gate moved into the catalogue so the grid, the library and
+        // the generated plan cannot disagree about what is here.
+        let pool = ExerciseCatalog.available(for: profile)
 
         var picked: [ExerciseDefinition] = []
         for category in [ExerciseCategory.strength, .strength, .core, .mobility] {
@@ -292,87 +275,59 @@ private struct TodayTab: View {
         recommendedIDs = picked.prefix(4).map(\.id)
     }
 
-    private func fits(_ exercise: ExerciseDefinition) -> Bool {
-        let detected = detectedEquipment
-        guard !detected.isEmpty else { return true }
-        return !exercise.equipment.isDisjoint(with: detected)
-            || exercise.equipment.contains(.bodyweight)
-            || exercise.equipment.contains(.mat)
-    }
-
-    private var detectedEquipment: Set<ExerciseEquipment> {
-        knownEquipment.reduce(into: Set<ExerciseEquipment>()) { result, raw in
-            let name = raw.lowercased()
-            if name.contains("哑铃") || name.contains("dumbbell") { result.insert(.dumbbell) }
-            if name.contains("壶铃") || name.contains("kettlebell") { result.insert(.kettlebell) }
-            if name.contains("杠铃") || name.contains("barbell") { result.insert(.barbell) }
-            if name.contains("龙门") || name.contains("绳索") || name.contains("cable") {
-                result.insert(.cable)
-            }
-            if name.contains("单杠") || name.contains("pull-up") { result.insert(.pullUpBar) }
-            if name.contains("训练凳") || name.contains("bench") { result.insert(.bench) }
-            if name.contains("弹力带") || name.contains("band") { result.insert(.resistanceBand) }
-            if name.contains("跑步机") || name.contains("单车") || name.contains("椭圆")
-                || name.contains("划船机") || name.contains("cardio")
-            {
-                result.insert(.cardioMachine)
-            }
-            if name.contains("战绳") || name.contains("battle rope") { result.insert(.battleRope) }
-            if name.contains("器械") || name.contains("machine") { result.insert(.machine) }
-        }
-    }
 }
 
-/// 地点 — the room, and the camera that reads it.
+/// 地点 — what this gym has, and a way in to change it.
+///
+/// Was a camera button. The photo path is still available inside the checklist,
+/// but it is no longer the question this row asks: what the room contains is a
+/// list, and a list is faster to correct than it is to photograph.
 private struct PlaceRow: View {
     let equipment: [String]
-    let scannerOpen: Bool
-    let canScan: Bool
-    let onScan: () -> Void
+    let confirmed: Bool
+    let action: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "mappin.and.ellipse")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(Theme.primary)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Theme.lightOrange))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(equipment.isEmpty ? "还没拍过这里" : "记住 \(equipment.count) 件器材")
-                    .font(Theme.bodyStrong)
-                    .foregroundStyle(Theme.mainText)
-                Text(detail)
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            Button(action: onScan) {
-                Image(systemName: scannerOpen ? "chevron.up" : "camera.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "dumbbell.fill")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Theme.primary)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.primary))
+                    .background(Circle().fill(Theme.lightOrange))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(Theme.bodyStrong)
+                        .foregroundStyle(Theme.mainText)
+                    Text(detail)
+                        .font(Theme.caption)
+                        .foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                FineChevron()
             }
-            .buttonStyle(.plain)
-            .disabled(!canScan)
-            .opacity(canScan ? 1 : 0.4)
-            .accessibilityLabel("拍这里的器材")
-            .accessibilityIdentifier("today-scan-place")
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface)
+            )
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.surface)
-        )
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("today-open-gym")
+    }
+
+    private var title: String {
+        guard confirmed else { return "这家有什么器材？" }
+        return "这家有 \(equipment.count) 件器材"
     }
 
     private var detail: String {
-        guard !equipment.isEmpty else {
-            return canScan ? "拍一张，只推荐现场能做的动作" : "识别服务未配置"
+        guard confirmed, !equipment.isEmpty else {
+            return "勾一下，只推荐你做得到的动作"
         }
         return equipment.prefix(3).joined(separator: " · ")
     }

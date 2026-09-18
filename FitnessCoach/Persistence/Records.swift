@@ -51,6 +51,15 @@ final class ProfileRecord {
     var conditionRaws: [String]
     var aiStyleRaw: String
     var weeklyTarget: Int
+    /// What the gym has. Written by the equipment checklist, and before that by
+    /// onboarding — which had been dropping it: `asProfile` and `apply` never
+    /// carried `equipment`, so it read back empty every launch and every
+    /// equipment-aware filter in the app quietly matched everything.
+    var equipmentNames: [String] = []
+    /// Whether the user has been through the checklist. An empty
+    /// `equipmentNames` is ambiguous on its own — a gym with nothing in it and
+    /// a gym nobody has described yet filter very differently.
+    var gymEquipmentEdited: Bool = false
     var createdAt: Date
     var updatedAt: Date
 
@@ -63,6 +72,8 @@ final class ProfileRecord {
         self.conditionRaws = profile.conditions.map(\.rawValue)
         self.aiStyleRaw = profile.style.rawValue
         self.weeklyTarget = profile.weeklyTarget
+        self.equipmentNames = profile.equipment
+        self.gymEquipmentEdited = profile.gymEquipmentEdited
         self.createdAt = createdAt
         self.updatedAt = createdAt
     }
@@ -72,7 +83,9 @@ final class ProfileRecord {
             goal: TrainingGoal(rawValue: goalRaw) ?? .fatLoss,
             venue: TrainingVenue(rawValue: venueRaw) ?? .gym,
             conditions: conditionRaws.compactMap(BodyCondition.init(rawValue:)),
-            style: AIStyle(rawValue: aiStyleRaw) ?? .practical
+            style: AIStyle(rawValue: aiStyleRaw) ?? .practical,
+            equipment: equipmentNames,
+            gymEquipmentEdited: gymEquipmentEdited
         )
     }
 
@@ -82,6 +95,8 @@ final class ProfileRecord {
         conditionRaws = profile.conditions.map(\.rawValue)
         aiStyleRaw = profile.style.rawValue
         weeklyTarget = profile.weeklyTarget
+        equipmentNames = profile.equipment
+        gymEquipmentEdited = profile.gymEquipmentEdited
         updatedAt = .now
     }
 }

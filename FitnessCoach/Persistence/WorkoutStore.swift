@@ -129,6 +129,14 @@ final class WorkoutStore {
             setMemory(id: "mem-\(condition.rawValue)", active: false)
         }
 
+        // Same for equipment: unticking a machine on the checklist has to
+        // retire its memory, or the coach keeps programming 坐姿腿推 for a
+        // store that sent its leg press away.
+        let droppedEquipment = Set(previous.equipment).subtracting(profile.equipment)
+        for name in droppedEquipment {
+            setMemory(id: "mem-equipment-\(name)", active: false)
+        }
+
         for memory in profile.seedMemories {
             upsertMemory(
                 id: memory.id,

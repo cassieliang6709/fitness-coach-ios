@@ -11,7 +11,6 @@ struct WelcomeView: View {
 
     @State private var step = 0
     @State private var draft = UserProfile()
-    @State private var gymVision = GymVision(userID: InstallIdentity.current)
 
     private static let lastStep = 4
 
@@ -36,7 +35,6 @@ struct WelcomeView: View {
             BottomBar {
                 PrimaryButton(
                     title: step == Self.lastStep ? "开始使用" : "继续",
-                    enabled: !isBusy,
                     action: advance
                 )
             }
@@ -128,14 +126,25 @@ struct WelcomeView: View {
             }
         }
 
+        // Was a photo scanner. Onboarding is the worst possible moment for
+        // it — the user is on the sofa, not in the store — and a 乐刻 room is
+        // predictable enough that one tap here is more accurate than a photo
+        // taken somewhere else. The full checklist is on 今天, before training.
         if draft.venue == .gym {
-            if let gymVision {
-                GymPhotoScanner(vision: gymVision, goal: draft.goal.label)
-            } else {
-                Label("配置教练服务后可识别健身房器械", systemImage: "camera.viewfinder")
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.secondaryText)
-                    .card(filled: Theme.surface)
+            OptionCard(
+                symbol: "checklist",
+                title: "常去乐刻",
+                detail: "先按乐刻的标准配置记下器材，到店前能改。",
+                selected: draft.gymEquipmentEdited,
+                multiple: true
+            ) {
+                if draft.gymEquipmentEdited {
+                    draft.gymEquipmentEdited = false
+                    draft.equipment = []
+                } else {
+                    draft.gymEquipmentEdited = true
+                    draft.equipment = GymEquipment.standardNames
+                }
             }
         }
     }
@@ -201,21 +210,7 @@ struct WelcomeView: View {
             return
         }
 
-        if step == 2, draft.venue == .gym, let gymVision, gymVision.needsSave {
-            Task {
-                let equipment = gymVision.confirmedEquipment
-                guard await gymVision.saveConfirmed() else { return }
-                draft.equipment = equipment
-                step += 1
-            }
-            return
-        }
         step += 1
-    }
-
-    private var isBusy: Bool {
-        guard step == 2, let gymVision else { return false }
-        return gymVision.phase == .uploading || gymVision.phase == .saving
     }
 }
 
