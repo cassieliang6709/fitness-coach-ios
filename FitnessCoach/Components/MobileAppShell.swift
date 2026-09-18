@@ -141,6 +141,10 @@ struct FineRow<Leading: View, Trailing: View>: View {
             HStack(spacing: 10) {
                 leading
                     .frame(width: Theme.rowThumb, height: Theme.rowThumb)
+                    // Decoration. Combined into one element, the row otherwise
+                    // read as "臀桥动作示意图, 臀桥, 瑜伽垫…" — the picture's
+                    // own label ahead of the title it illustrates.
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
@@ -166,6 +170,15 @@ struct FineRow<Leading: View, Trailing: View>: View {
                     .fill(selected ? Theme.lightOrange : .clear)
             )
         }
+        // Without this the hit area of a row inside a Button grew past the
+        // row's own bounds, so tapping the first row in a list could fire the
+        // second row's action.
+        .contentShape(Rectangle())
+        // One element per row rather than four loose fragments: VoiceOver reads
+        // the row as a sentence, and the reported frame matches what is drawn —
+        // which it did not before, so an automated tap on the first row landed
+        // on the second.
+        .accessibilityElement(children: .combine)
     }
 }
 

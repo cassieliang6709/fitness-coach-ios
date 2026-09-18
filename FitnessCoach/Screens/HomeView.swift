@@ -129,8 +129,7 @@ struct HomeView: View {
         let pool = ExerciseCatalog.available(for: store.profile() ?? UserProfile())
             .filter { $0.category == current.category && !taken.contains($0.id) }
         guard
-            let next = pool.filter({ UIImage(named: $0.animationAssetName) != nil })
-                .randomElement() ?? pool.randomElement()
+            let next = pool.filter(\.hasArtwork).randomElement() ?? pool.randomElement()
         else { return }
 
         withAnimation(.easeInOut(duration: 0.22)) {
@@ -277,7 +276,7 @@ private struct TodayTab: View {
             }
             // Movements with their own illustration first: a grid of four where
             // three are the generic mascot pose reads as a bug.
-            let drawn = candidates.filter(hasArtwork).randomElement()
+            let drawn = candidates.filter(\.hasArtwork).randomElement()
                 ?? candidates.randomElement()
             if let drawn { picked.append(drawn) }
         }
@@ -285,7 +284,7 @@ private struct TodayTab: View {
         // is left rather than showing three cards.
         while picked.count < 4 {
             let rest = pool.filter { !picked.contains($0) }
-            guard let filler = rest.filter(hasArtwork).randomElement() ?? rest.randomElement()
+            guard let filler = rest.filter(\.hasArtwork).randomElement() ?? rest.randomElement()
             else { break }
             picked.append(filler)
         }
@@ -299,10 +298,6 @@ private struct TodayTab: View {
         return !exercise.equipment.isDisjoint(with: detected)
             || exercise.equipment.contains(.bodyweight)
             || exercise.equipment.contains(.mat)
-    }
-
-    private func hasArtwork(_ exercise: ExerciseDefinition) -> Bool {
-        UIImage(named: exercise.animationAssetName) != nil
     }
 
     private var detectedEquipment: Set<ExerciseEquipment> {

@@ -10,6 +10,14 @@ struct StrengthCoachView: View {
     @State private var realtimeDraft = ""
     @State private var showsWeightPicker = false
     @State private var weightDraft: Double = 10
+    /// Carries the alternatives with the presentation rather than alongside it.
+    ///
+    /// Two separate pieces of state did not work: `isPresented` flipped and the
+    /// sheet built its content before the freshly assigned array was visible,
+    /// so the list came up empty. Calling `alternatives()` from inside the
+    /// sheet body was worse — a catalogue scan per evaluation, with row
+    /// identifiers reassigned underneath the user's finger.
+    @State private var swapRequest: SwapRequest?
     @AppStorage(VoiceOutput.key) private var voiceEnabled = false
 
     @ViewBuilder
@@ -157,6 +165,17 @@ struct StrengthCoachView: View {
             }
         }
         .onDisappear { realtime.disconnect() }
+        .sheet(item: $swapRequest) { request in
+            SwapPicker(
+                current: request.current,
+                muscleLabel: request.muscleLabel,
+                alternatives: request.options,
+                onPick: { replacement in
+                    session.swapCurrentExercise(for: replacement)
+                    swapRequest = nil
+                }
+            )
+        }
         .sheet(isPresented: $showsWeightPicker) {
             WeightPicker(
                 kg: $weightDraft,
@@ -210,6 +229,23 @@ struct StrengthCoachView: View {
                     Spacer(minLength: 8)
 
                     if session.phase == .strengthActive {
+                        // The machine being taken is the ordinary case at peak
+                        // hour, and the only way out of it used to be ending
+                        // the session.
+                        Button {
+                            swapRequest = SwapRequest(
+                                current: session.currentExerciseName,
+                                muscleLabel: session.currentExercise.libraryMuscleLabel ?? "",
+                                options: session.alternatives()
+                            )
+                        } label: {
+                            Label("换一个", systemImage: "arrow.2.squarepath")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(Theme.secondaryText)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("workout-swap")
+
                         GhostButton(title: "完成这组", symbol: "checkmark") {
                             session.completeCurrentSet()
                         }
@@ -285,6 +321,87 @@ struct StrengthCoachView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("workout-weight-add")
         }
+    }
+}
+
+// MARK: - Swap picker
+
+/// One tap's worth of swap state: who is being replaced and by what.
+struct SwapRequest: Identifiable {
+    let current: String
+    let muscleLabel: String
+    let options: [ExerciseDefinition]
+
+    var id: String { current }
+}
+
+/// Alternatives for the movement in progress.
+///
+/// Ranked by which muscles they share, not by name: 绳索面拉 and 哑铃俯身侧平举
+/// have nothing in common in their names and almost everything in what they
+/// train. The header says which muscle is being matched so the list does not
+/// look arbitrary.
+struct SwapPicker: View {
+    let current: String
+    let muscleLabel: String
+    let alternatives: [ExerciseDefinition]
+    let onPick: (ExerciseDefinition) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("换掉\(current)")
+                    .font(Theme.cardTitle)
+                    .foregroundStyle(Theme.mainText)
+                Text(
+                    muscleLabel.isEmpty
+                        ? "下面几个练到差不多的地方。"
+                        : "下面几个同样练\(muscleLabel)。"
+                )
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondaryText)
+            }
+
+            if alternatives.isEmpty {
+                Text("这个动作暂时没有合适的替代。可以先跳过，或者按住说话问教练。")
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                FineList {
+                    // Iterated directly rather than over `enumerated()`. With
+                    // `Array(alternatives.enumerated())` and `id: \.element.id`
+                    // the row identity comes from the movement while the
+                    // closure captures a tuple, and SwiftUI paired a reused row
+                    // with a neighbour's action: tapping 臀桥 swapped in 臀推.
+                    ForEach(alternatives) { item in
+                        Button {
+                            onPick(item)
+                        } label: {
+                            FineRow(
+                                showsDivider: item.id != alternatives.first?.id,
+                                leading: { ExerciseArtwork(exercise: item, size: Theme.rowThumb) },
+                                title: item.name,
+                                subtitle: "\(item.equipmentLabel) · \(item.prescription)",
+                                trailing: { FineChevron() }
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("swap-\(item.id)")
+                    }
+                }
+            }
+
+            // Swapping is not skipping, and the review needs to reflect that.
+            Text("已经做完的组数会留在新动作上。")
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 22)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .presentationDetents([.height(alternatives.isEmpty ? 220 : 330)])
     }
 }
 

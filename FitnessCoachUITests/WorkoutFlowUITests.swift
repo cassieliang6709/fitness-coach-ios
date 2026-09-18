@@ -647,6 +647,50 @@ final class WorkoutFlowUITests: XCTestCase {
         )
     }
 
+    /// Swapping mid-workout, which is what you need when the machine is taken.
+    ///
+    /// Alternatives are ranked by shared muscles, not by name — and by category,
+    /// so a stretch does not offer itself as a substitute for a working set.
+    func testSwapsMidWorkoutAndKeepsSetProgress() {
+        let app = launch(route: "/workout/strength")
+        XCTAssertTrue(app.staticTexts["高脚杯深蹲"].waitForExistence(timeout: 6))
+
+        app.buttons["workout-swap"].waitAndTap()
+        XCTAssertTrue(app.staticTexts["换掉高脚杯深蹲"].waitForExistence(timeout: 4))
+        // The squat's primary muscles are 大腿前侧 and 臀, so the sheet names
+        // them rather than claiming a generic match.
+        XCTAssertTrue(app.staticTexts["下面几个同样练大腿前侧 · 臀。"].exists)
+
+        // Takes whichever alternative the ranking put first rather than naming
+        // one: which movement wins is a catalogue decision and will change, but
+        // the contract — the row you tap becomes the movement you are on —
+        // should not.
+        let firstOption = app.buttons
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "swap-"))
+            .element(boundBy: 0)
+        XCTAssertTrue(firstOption.waitForExistence(timeout: 4))
+        // The row's own label starts with the movement's name, so the test can
+        // check that the row it tapped is the movement it landed on without
+        // hard-coding which one the ranking picks.
+        let chosen = firstOption.label
+            .components(separatedBy: CharacterSet(charactersIn: ",\n"))
+            .first?
+            .trimmingCharacters(in: .whitespaces) ?? ""
+        XCTAssertFalse(chosen.isEmpty, "row label was \(firstOption.label)")
+        firstOption.tap()
+
+        XCTAssertTrue(
+            app.staticTexts[chosen].waitForExistence(timeout: 5),
+            "expected to be on \(chosen); on screen: "
+                + "\(app.staticTexts.allElementsBoundByIndex.map(\.label))"
+        )
+        XCTAssertFalse(app.staticTexts["高脚杯深蹲"].exists, "the squat should be gone")
+
+        // Same slot, same set count: swapping is not skipping.
+        XCTAssertTrue(app.staticTexts["动作 1 / 6"].exists)
+        XCTAssertTrue(app.staticTexts["第 1 / 4 组"].exists)
+    }
+
     // MARK: - Memory persists across launches
 
     func testKneeMemoryPersistsToNextLaunch() {

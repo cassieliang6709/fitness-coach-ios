@@ -122,6 +122,132 @@ final class WorkoutSession {
         weightOverrides[currentExercise.id] = nil
     }
 
+    // MARK: - Swapping mid-workout
+
+    /// Alternatives for the movement on screen, ranked by how close they are.
+    ///
+    /// The machine being occupied is the ordinary case in a small-format gym at
+    /// peak hour, and until now the only way out of it was to end the session.
+    ///
+    /// Ranked by muscle overlap rather than by name: 绳索面拉 and 哑铃俯身侧平举
+    /// share nothing in their names and almost everything in what they train,
+    /// while 绳索下压 and 绳索面拉 share a word and no muscles.
+    func alternatives(limit: Int = 3) -> [ExerciseDefinition] {
+        guard let current = ExerciseCatalog.exercise(id: currentExercise.id) else { return [] }
+        let target = Set(current.primaryMuscles)
+        let profile = store.profile() ?? UserProfile()
+        let owned = ownedEquipment
+
+        return ExerciseCatalog.available(for: profile)
+            .filter { $0.id != current.id && !target.isDisjoint(with: Set($0.primaryMuscles)) }
+            .map { candidate -> (ExerciseDefinition, Int) in
+                let muscles = Set(candidate.primaryMuscles)
+                var score = muscles.intersection(target).count * 10
+
+                // Covering the whole target beats covering half of it.
+                if target.isSubset(of: muscles) { score += 6 }
+
+                // A stretch is not a substitute for a working set. Without
+                // this, 鸟狗式 outranked 臀桥 as a replacement for a squat
+                // because they happened to share one muscle.
+                if candidate.category == current.category { score += 8 }
+
+                // A movement needing gear this gym does not have is not an
+                // alternative, it is a second problem.
+                if !owned.isEmpty {
+                    let usable =
+                        !candidate.equipment.isDisjoint(with: owned)
+                        || candidate.equipment.contains(.bodyweight)
+                        || candidate.equipment.contains(.mat)
+                    score += usable ? 5 : -20
+                }
+                // Prefer different gear: the reason for swapping is usually
+                // that this machine is busy.
+                if candidate.equipment.isDisjoint(with: current.equipment) { score += 3 }
+                if candidate.hasArtwork { score += 1 }
+                return (candidate, score)
+            }
+            // Ties broken by id. `sorted` is not stable and several candidates
+            // usually score the same, so without this the order changed between
+            // two evaluations — and the row you tapped was not the row you saw.
+            .sorted(by: Self.rankedBefore)
+            .prefix(limit)
+            .map(\.0)
+    }
+
+    private static func rankedBefore(
+        _ left: (ExerciseDefinition, Int),
+        _ right: (ExerciseDefinition, Int)
+    ) -> Bool {
+        if left.1 != right.1 { return left.1 > right.1 }
+        return left.0.id < right.0.id
+    }
+
+    /// Equipment the user has confirmed for where they train.
+    private var ownedEquipment: Set<ExerciseEquipment> {
+        let names = store.profile()?.equipment ?? []
+        return names.reduce(into: Set<ExerciseEquipment>()) { result, raw in
+            let name = raw.lowercased()
+            if name.contains("哑铃") || name.contains("dumbbell") { result.insert(.dumbbell) }
+            if name.contains("壶铃") || name.contains("kettlebell") { result.insert(.kettlebell) }
+            if name.contains("杠铃") || name.contains("barbell") { result.insert(.barbell) }
+            if name.contains("龙门") || name.contains("绳索") || name.contains("cable") {
+                result.insert(.cable)
+            }
+            if name.contains("单杠") || name.contains("pull-up") { result.insert(.pullUpBar) }
+            if name.contains("训练凳") || name.contains("bench") { result.insert(.bench) }
+            if name.contains("弹力带") || name.contains("band") { result.insert(.resistanceBand) }
+            if name.contains("跑步机") || name.contains("单车") || name.contains("椭圆")
+                || name.contains("划船机") || name.contains("cardio")
+            {
+                result.insert(.cardioMachine)
+            }
+            if name.contains("战绳") || name.contains("battle rope") { result.insert(.battleRope) }
+            if name.contains("器械") || name.contains("machine") { result.insert(.machine) }
+        }
+    }
+
+    /// Replaces the movement in progress, keeping the sets already logged.
+    ///
+    /// Swapping is not skipping: the plan changes under the same slot, so the
+    /// review still reports the sets the user did before the machine was taken.
+    func swapCurrentExercise(for replacement: ExerciseDefinition) {
+        guard phase == .strengthActive || phase == .strengthRest else { return }
+        guard let index = plan.sections.firstIndex(where: { $0.kind == .strength }),
+            exerciseIndex < plan.sections[index].exercises.count
+        else { return }
+
+        let original = currentExercise
+        plan.sections[index].exercises[exerciseIndex] = Exercise(
+            id: replacement.id,
+            name: replacement.name,
+            // The prescription that was on screen is what the user is part way
+            // through, so the set count carries over rather than restarting.
+            sets: original.sets,
+            reps: Self.reps(of: replacement) ?? original.reps,
+            sideBased: replacement.prescription.contains("侧"),
+            bodyPart: replacement.muscleLabel,
+            equipment: replacement.equipmentLabel,
+            coachingTips: replacement.coachingTips
+        )
+
+        weightOverrides[replacement.id] = nil
+        swappedExercises[original.id] = replacement.name
+        adjustmentCount += 1
+        refreshLastWeight()
+
+        restTask?.cancel()
+        restRemaining = 0
+        phase = .strengthActive
+        announceCurrentExercise()
+    }
+
+    private static func reps(of definition: ExerciseDefinition) -> String? {
+        let parts = definition.prescription.components(separatedBy: "×")
+        guard parts.count > 1 else { return nil }
+        return parts.dropFirst().joined(separator: "×").trimmingCharacters(in: .whitespaces)
+    }
+
     var plannedSetCount: Int {
         exercises.reduce(0) { $0 + $1.sets }
     }
@@ -759,9 +885,38 @@ final class WorkoutSession {
         }
     }
 
+    /// How long to rest after a set of the current movement.
+    ///
+    /// One fixed number for everything was wrong in both directions: a plank
+    /// does not need 45 seconds of recovery, and a heavy compound wants more
+    /// than that. The catalogue already knows the category, so the timer can.
+    private var restSecondsForCurrentExercise: Int {
+        guard let definition = ExerciseCatalog.exercise(id: currentExercise.id) else {
+            return MockData.restDuration
+        }
+        switch definition.category {
+        case .strength:
+            // Heavier when the movement loads several joints at once.
+            return definition.primaryMuscles.count > 1 ? 90 : 60
+        case .core: return 30
+        case .cardio: return 30
+        // Stretching between sides is the movement, not recovery from it.
+        case .mobility: return 0
+        }
+    }
+
     private func startRest() {
         restTask?.cancel()
-        restRemaining = MockData.restDuration
+
+        let seconds = restSecondsForCurrentExercise
+        guard seconds > 0 else {
+            // Nothing to wait for — go straight to the next set rather than
+            // making the user tap 跳过 on a timer that should not exist.
+            finishRest()
+            return
+        }
+
+        restRemaining = seconds
         restTask = Task {
             while restRemaining > 0 {
                 try? await Task.sleep(for: .seconds(1))

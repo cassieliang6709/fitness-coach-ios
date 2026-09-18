@@ -39,6 +39,15 @@ struct Mascot: View {
     }
 }
 
+extension ExerciseDefinition {
+    /// True when a reviewed illustration exists for this movement rather than
+    /// the generic pose fallback.
+    ///
+    /// Lives here because the answer comes from the asset catalogue: the state
+    /// layer ranks movements by it and has no business importing UIKit.
+    var hasArtwork: Bool { UIImage(named: animationAssetName) != nil }
+}
+
 /// Uses a reviewed exercise-specific illustration when available, while
 /// preserving the existing pose library as a complete fallback for the rest
 /// of the 50-movement catalog.
