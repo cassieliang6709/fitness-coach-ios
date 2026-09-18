@@ -85,7 +85,9 @@ final class WorkoutFlowUITests: XCTestCase {
         let app = launch(route: "/exercises")
 
         XCTAssertTrue(app.staticTexts["动作库"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["离线精选 · 34 / 50 个适合当前设置"].exists)
+        // The subtitle dropped its 离线精选 prefix when the library stopped
+        // having an online mode to contrast with.
+        XCTAssertTrue(app.staticTexts["34 / 50 个适合当前设置"].exists)
         XCTAssertTrue(app.staticTexts["猫牛式"].exists)
 
         // The demo profile has a knee condition. Searching cannot bring a

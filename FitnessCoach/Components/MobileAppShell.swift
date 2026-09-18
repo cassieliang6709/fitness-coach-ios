@@ -65,6 +65,211 @@ struct PageScroll<Content: View>: View {
     }
 }
 
+// MARK: - Fine list
+
+/// Section label above a fine list. Tertiary and wide-tracked, with the count
+/// or the action pushed to the trailing edge.
+struct FineLabel<Trailing: View>: View {
+    let text: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(text)
+                .font(Theme.sectionLabel)
+                .tracking(0.6)
+                .foregroundStyle(Theme.secondaryText)
+            Spacer(minLength: 8)
+            trailing
+        }
+    }
+}
+
+extension FineLabel where Trailing == EmptyView {
+    init(_ text: String) {
+        self.init(text: text, trailing: { EmptyView() })
+    }
+}
+
+/// Trailing detail for a `FineLabel` — a count, not a button.
+struct FineDetail: View {
+    let text: String
+    var tint: Color = Theme.secondaryText
+
+    var body: some View {
+        Text(text)
+            .font(Theme.rowMeta)
+            .foregroundStyle(tint)
+    }
+}
+
+/// A list of `FineRow`s separated by hairlines rather than gaps.
+///
+/// The divider is drawn by the container, not the row, so a selected row can
+/// suppress the line above and below it without every row needing to know
+/// where it sits.
+struct FineList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+        }
+    }
+}
+
+/// One line in a fine list: optional artwork, a title, a subtitle, and a
+/// trailing value. No fill, no corner radius, no border — the hairline above
+/// it is the only thing separating it from its neighbour.
+struct FineRow<Leading: View, Trailing: View>: View {
+    var selected = false
+    /// Suppressed on the first row of a list.
+    var showsDivider = true
+    @ViewBuilder var leading: Leading
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if showsDivider && !selected {
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(height: 1)
+            }
+
+            HStack(spacing: 10) {
+                leading
+                    .frame(width: Theme.rowThumb, height: Theme.rowThumb)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(Theme.rowTitle)
+                        .foregroundStyle(Theme.mainText)
+                        .lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.secondaryText)
+                            .lineLimit(1)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                trailing
+            }
+            .padding(.horizontal, selected ? 10 : 0)
+            .frame(height: Theme.rowHeight)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected ? Theme.lightOrange : .clear)
+            )
+        }
+    }
+}
+
+extension FineRow where Trailing == EmptyView {
+    init(
+        selected: Bool = false,
+        showsDivider: Bool = true,
+        title: String,
+        subtitle: String? = nil,
+        @ViewBuilder leading: () -> Leading
+    ) {
+        self.init(
+            selected: selected,
+            showsDivider: showsDivider,
+            leading: leading,
+            title: title,
+            subtitle: subtitle,
+            trailing: { EmptyView() }
+        )
+    }
+}
+
+/// The chevron a pushed row ends with. Tertiary and small — it marks the row
+/// as tappable without being the thing you look at.
+struct FineChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Theme.border)
+    }
+}
+
+/// Hairline-outlined pill. Filled chips in a row of four read as four buttons.
+struct FineChip: View {
+    let text: String
+    var selected = false
+
+    var body: some View {
+        Text(text)
+            .font(Theme.chipLabel)
+            .foregroundStyle(selected ? Color(hex: 0x9A4A1C) : Theme.secondaryText)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+                    .fill(selected ? Theme.lightOrange : .clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.chipRadius, style: .continuous)
+                    .strokeBorder(selected ? Theme.lightOrange : Theme.hairline, lineWidth: 1)
+            )
+    }
+}
+
+/// A quiet strip for state the user should notice once: a generation failure,
+/// a note about the plan. Tinted, no border, no icon chrome.
+struct FineNotice: View {
+    enum Kind { case info, warning, good }
+
+    let text: String
+    var kind: Kind = .info
+    var actionTitle: String?
+    var action: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text)
+                .font(Theme.rowMeta)
+                .foregroundStyle(foreground)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 6)
+
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(foreground)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(background)
+        )
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .info: return Theme.secondaryText
+        case .warning: return Color(hex: 0x7A5418)
+        case .good: return Color(hex: 0x2C6B45)
+        }
+    }
+
+    private var background: Color {
+        switch kind {
+        case .info: return Theme.surface
+        case .warning: return Color(hex: 0xFDF8EE)
+        case .good: return Color(hex: 0xF1F8F3)
+        }
+    }
+}
+
 /// Bottom container for the page's one strong action.
 struct BottomBar<Content: View>: View {
     @ViewBuilder var content: Content

@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vance · 产品审计与开练／语音方案</title>
+<style>
+  :root{
+    --o:#F2560F; --o-tint:#FFF6F1; --o-line:#F6D9C9;
+    --ink:#1A1A1A; --ink2:#78787D; --ink3:#B4B4B8;
+    --hair:#E2E2E4; --line:#E6E6E8;
+    --board:#F4F4F2; --surface:#FBFBFA;
+    --paper:#FDFAF6;      /* 参考图的米白 */
+    --hl:#FFF3A3;         /* 参考图的荧光笔黄 */
+    --sketch:#2E6BE6;     /* 参考图的手绘蓝 */
+    --warn:#FDF8EE; --warnl:#EEE0C4; --warnt:#7A5418;
+    --bad:#FDF1F1; --badt:#94383A;
+    --ok:#F1F8F3; --okt:#2C6B45;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--board);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.62}
+  .board{max-width:1140px;margin:0 auto;padding:56px 32px 130px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;
+    background:#fff;border:1px solid var(--hair);border-radius:3px;padding:0 4px}
+  h1{font-size:23px;margin:0;font-weight:650;letter-spacing:-.02em}
+  .sub{font-size:13.5px;color:var(--ink2);margin:9px 0 0;max-width:74ch}
+  h2{font-size:11.5px;margin:62px 0 18px;color:var(--ink3);font-weight:600;letter-spacing:.09em}
+  h2 b{color:var(--ink);font-weight:600;letter-spacing:.01em}
+  h3{font-size:14.5px;font-weight:600;margin:0 0 3px;letter-spacing:-.01em}
+  .lede{font-size:13px;color:var(--ink2);max-width:76ch;margin:-4px 0 20px}
+  .ic{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.4;
+    stroke-linecap:round;stroke-linejoin:round}
+
+  .card{background:#fff;border-radius:16px;padding:22px 24px;margin-bottom:13px}
+  .card.pick{background:#FFFDFB;box-shadow:inset 0 0 0 1.5px var(--o-line)}
+  .card .note{font-size:12.5px;color:var(--ink2);margin:0 0 15px;max-width:82ch}
+  .badge{display:inline-block;font-size:10px;font-weight:600;padding:1.5px 7px;
+    border-radius:4px;margin-left:7px;vertical-align:2px;letter-spacing:.02em}
+  .badge.pick{background:var(--o);color:#fff}
+  .badge.no{background:#EDEDEF;color:var(--ink2)}
+  .badge.done{background:var(--ok);color:var(--okt)}
+
+  /* 已做 / 待做 */
+  .status{background:#fff;border-radius:14px;overflow:hidden;max-width:960px}
+  .st{display:flex;gap:13px;align-items:baseline;padding:13px 18px;border-top:1px solid var(--hair)}
+  .st:first-child{border-top:0}
+  .st .k{flex:0 0 46px;font-size:11px;color:var(--ink3);font-weight:600;
+    font-variant-numeric:tabular-nums}
+  .st .t{flex:1;font-size:12.5px;color:var(--ink2)}
+  .st .t b{display:block;font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:1px}
+  .st .m{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;white-space:nowrap}
+  .m.ok{background:var(--ok);color:var(--okt)}
+  .m.now{background:var(--o-tint);color:#9A4A1C}
+  .m.next{background:var(--warn);color:var(--warnt)}
+
+  /* 问题列表 */
+  .probs{display:flex;flex-direction:column;gap:0}
+  .pr{display:flex;gap:14px;padding:13px 0;border-top:1px solid var(--hair)}
+  .pr:first-child{border-top:0}
+  .pr .n{flex:0 0 20px;height:20px;border-radius:50%;background:var(--bad);color:var(--badt);
+    font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;
+    margin-top:1px}
+  .pr .b{flex:1;font-size:12.5px;color:var(--ink2)}
+  .pr .b b{color:var(--ink);font-weight:600}
+  .pr .b em{font-style:normal;display:block;margin-top:4px;color:var(--okt);font-size:12px}
+  .pr .b em::before{content:"改法 · ";font-weight:600}
+
+  .cols{display:flex;gap:12px;flex-wrap:wrap}
+  .col{flex:1;min-width:210px;border-radius:12px;padding:14px 15px;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .col.on{background:var(--o-tint);box-shadow:inset 0 0 0 1px var(--o-line)}
+  .col h4{margin:0 0 8px;font-size:12.5px;font-weight:600}
+  .col ul{margin:0;padding-left:14px;font-size:11.5px;color:var(--ink2);line-height:1.75}
+  .col li b{color:var(--ink);font-weight:600}
+  .col.on ul{color:#8A5436}
+  .col.on li b{color:#6B3A1C}
+
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:11px;
+    overflow:hidden;font-size:12px;margin-top:9px}
+  th{text-align:left;font-size:10px;color:var(--ink3);font-weight:600;padding:9px 12px;
+    letter-spacing:.05em}
+  td{padding:9px 12px;border-top:1px solid var(--hair);vertical-align:top;line-height:1.65}
+  td.f{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--ink2)}
+  .pill{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;
+    white-space:nowrap}
+  .pill.keep{background:var(--ok);color:var(--okt)}
+  .pill.fix{background:var(--o-tint);color:#9A4A1C}
+  .pill.cut{background:#EDEDEF;color:var(--ink2)}
+  .pill.new{background:#EFF3FC;color:#2E5AA8}
+
+  pre{margin:9px 0 0;background:#fff;border:1px solid var(--hair);border-radius:9px;
+    padding:11px 13px;font-size:11px;line-height:1.75;overflow-x:auto;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  pre .add{color:#2C6B45}
+  pre .del{color:#94383A}
+  pre .dim{color:var(--ink3)}
+
+  /* ============ 手机稿 ============ */
+  .shelf{display:flex;flex-wrap:wrap;gap:38px 24px;align-items:flex-start;margin-top:6px}
+  .unit{width:262px}
+  .phone{width:262px;height:556px;background:var(--paper);border-radius:32px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.05), 0 8px 26px rgba(0,0,0,.08);
+    overflow:hidden;display:flex;flex-direction:column}
+  .notch{height:20px;flex:0 0 20px;display:flex;align-items:center;justify-content:center}
+  .notch i{width:52px;height:13px;background:#1A1A1A;border-radius:8px;display:block}
+  .screen{flex:1;display:flex;flex-direction:column;min-height:0;padding:0 15px 11px;gap:8px}
+  .hd{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hd .t{font-size:17px;font-weight:650;letter-spacing:-.03em;flex:1}
+  .hd .m{font-size:10px;color:var(--ink3);font-variant-numeric:tabular-nums}
+  .rnd{width:26px;height:26px;border-radius:50%;background:var(--o);color:#fff;display:flex;
+    align-items:center;justify-content:center;font-size:12px;flex:0 0 26px}
+  .rnd.q{background:none;color:var(--ink3);box-shadow:inset 0 0 0 1px var(--hair)}
+  .back{font-size:12px;color:var(--ink3);display:flex;flex:0 0 auto}
+
+  .sec{font-size:10px;font-weight:600;color:var(--ink3);letter-spacing:.06em;
+    display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .sec span{margin-left:auto;font-size:9.5px;font-weight:400;letter-spacing:0}
+  .sec span.act{color:var(--o);font-weight:500}
+
+  /* 荧光笔高亮 */
+  .hlt{display:inline;background:linear-gradient(transparent 58%, var(--hl) 58%);
+    font-weight:600;padding:0 2px}
+  /* 手绘下划线 */
+  .uline{display:inline-block;position:relative}
+  .uline::after{content:"";position:absolute;left:-2px;right:-2px;bottom:-3px;height:4px;
+    border-radius:3px;
+    background:radial-gradient(ellipse at 50% 0,var(--o) 0 60%,transparent 62%);
+    opacity:.55}
+
+  /* 人体图 */
+  .body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+    position:relative}
+  .body svg{height:100%;max-height:196px}
+  .tagline{position:absolute;font-size:10px;font-weight:600;color:var(--o)}
+
+  .rows{display:flex;flex-direction:column;flex:0 0 auto}
+  .row{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid var(--hair)}
+  .row:first-child{border-top:0}
+  .row .th{width:24px;height:24px;flex:0 0 24px;display:flex;align-items:center;
+    justify-content:center}
+  .row .th img{width:24px;height:24px;object-fit:contain}
+  .row .g{flex:1;min-width:0}
+  .row .g u{text-decoration:none;font-size:11.5px;font-weight:600;display:block}
+  .row .g s{text-decoration:none;font-size:9.5px;color:var(--ink3)}
+  .row .r{font-size:9.5px;color:var(--ink3);white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .row.on{background:#fff;border-radius:8px;padding:6px 8px;margin:1px -8px;
+    border-top-color:transparent}
+
+  .chips{display:flex;gap:4px;flex-wrap:wrap}
+  .chip{font-size:9.5px;padding:2.5px 7px;border-radius:4px;color:var(--ink2);
+    box-shadow:inset 0 0 0 1px var(--hair);background:#fff}
+  .chip.on{background:var(--o-tint);color:#9A4A1C;font-weight:600;
+    box-shadow:inset 0 0 0 1px var(--o-line)}
+  .chip.dash{color:var(--ink3);box-shadow:inset 0 0 0 1px var(--line);background:none}
+
+  .btn{height:40px;border-radius:20px;background:var(--o);color:#fff;display:flex;
+    align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:600;
+    flex:0 0 40px}
+  .btn.q{background:#fff;color:var(--ink2);font-weight:500;font-size:12px;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .sets{display:flex;gap:5px;flex:0 0 auto}
+  .sets i{flex:1;height:40px;border-radius:10px;background:#fff;display:flex;
+    align-items:center;justify-content:center;font-size:11px;font-style:normal;
+    color:var(--ink3);font-variant-numeric:tabular-nums;box-shadow:inset 0 0 0 1px var(--hair)}
+  .sets i.done{background:var(--o-tint);color:#9A4A1C;font-weight:700;
+    box-shadow:inset 0 0 0 1px var(--o-line)}
+  .sets i.now{background:var(--o);color:#fff;font-weight:700;box-shadow:none}
+  .eq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:0 0 auto}
+  .eq span{height:44px;border-radius:9px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:3px;color:var(--ink2);font-size:8.5px;
+    background:#fff;box-shadow:inset 0 0 0 1px var(--hair)}
+  .eq span i{font-size:15px;display:flex;color:var(--ink3)}
+  .eq span.on{background:var(--o-tint);color:#9A4A1C;font-weight:600;
+    box-shadow:inset 0 0 0 1px var(--o-line)}
+  .eq span.on i{color:var(--o)}
+  .eq span.off{opacity:.45}
+  .banner{border-radius:9px;padding:8px 10px;font-size:10px;line-height:1.6;flex:0 0 auto}
+  .banner.ok{background:var(--ok);color:var(--okt)}
+  .banner.warn{background:var(--warn);color:var(--warnt)}
+  .banner.quiet{color:var(--ink3);padding:7px 0;font-size:9.5px}
+  .bar{display:flex;gap:2px;padding:2px;border-radius:18px;flex:0 0 auto;background:#fff;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .bar div{flex:1;height:28px;border-radius:14px;display:flex;align-items:center;
+    justify-content:center;gap:4px;font-size:11px;font-weight:500;color:var(--ink3)}
+  .bar div.on{background:var(--o);color:#fff;font-weight:600}
+
+  .cap{margin:11px 0 0;font-size:11.5px;color:var(--ink2);line-height:1.65}
+  .cap b{display:block;color:var(--ink);font-size:12.5px;font-weight:600;margin-bottom:2px}
+  .cap b.i{display:inline;font-size:inherit;margin:0}
+
+  /* 状态机 */
+  .fsm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11.5px;
+    background:#fff;border-radius:12px;padding:16px 18px}
+  .fsm .s{padding:6px 11px;border-radius:7px;background:var(--surface);font-weight:600;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .fsm .s.on{background:var(--o-tint);color:#9A4A1C;box-shadow:inset 0 0 0 1px var(--o-line)}
+  .fsm .s.cut{color:var(--ink3);text-decoration:line-through;font-weight:400}
+  .fsm .a{color:var(--ink3)}
+
+  .src{margin-top:12px;font-size:11px;color:var(--ink3)}
+  .src a{color:var(--ink2)}
+  .open{margin-top:40px;max-width:78ch;background:var(--warn);border-radius:12px;
+    padding:17px 19px;font-size:12.5px;color:var(--warnt)}
+  .open b{color:#4A3210;font-weight:600}
+  .open p{margin:0}
+  .open p + p{margin-top:10px}
+  @media (max-width:900px){.board{padding:34px 16px 70px}}
+</style>
+</head>
+<body>
+
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+  <g id="i-dumbbell"><path d="M4 8h16M5 5v6M3 6.2v3.6M19 5v6M21 6.2v3.6"/></g>
+  <g id="i-barbell"><path d="M2 12h20M5 8v8M7 6.5v11M17 8v8M19 6.5v11"/></g>
+  <g id="i-cable"><path d="M5 3h14M12 3v7M9 10h6v4H9zM12 14v7M9 21h6"/></g>
+  <g id="i-bench"><path d="M3 10h18M5 10v9M19 10v9M9 10V6h6v4"/></g>
+  <g id="i-tread"><path d="M3 18h18M5 18l3-9h9l2 9M9 6h4"/></g>
+  <g id="i-machine"><path d="M4 4v16M4 7h9M13 5v6M17 9v11M4 20h16"/></g>
+  <g id="i-row"><path d="M3 12h7l4-4 3 3-4 4M14 14l6 6M4 18h6"/></g>
+  <g id="i-bike"><circle cx="6" cy="17" r="3.2"/><circle cx="18" cy="17" r="3.2"/><path d="M6 17l5-8h4M15 9l3 8"/></g>
+  <g id="i-mic"><rect x="9" y="2.5" width="6" height="10" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></g>
+  <g id="i-phone"><path d="M6.5 3.5h3l1.6 4-2 1.6a12 12 0 0 0 5.8 5.8l1.6-2 4 1.6v3c0 1.1-.9 2-2 2C10.8 19.5 4.5 13.2 4.5 5.5c0-1.1.9-2 2-2z"/></g>
+  <g id="i-swap"><path d="M3 7h13l-3-3M21 17H8l3 3"/></g>
+  <g id="i-chev"><path d="M9 4.5 16 12l-7 7.5"/></g>
+  <g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
+  <g id="i-flame"><path d="M12 21c3.9 0 6.5-2.5 6.5-6 0-4.5-4-6-4.5-12-3 2-8 6.5-8 12 0 3.5 2.1 6 6 6z"/></g>
+  <g id="i-list"><path d="M4 6.5h16M4 12h16M4 17.5h11"/></g>
+  <g id="i-pin"><path d="M12 2.4c3.3 0 6 2.6 6 5.8 0 4.2-6 13.4-6 13.4S6 12.4 6 8.2c0-3.2 2.7-5.8 6-5.8z"/><circle cx="12" cy="8.2" r="2.1"/></g>
+</defs></svg>
+
+<div class="board">
+
+<h1>Vance · 产品审计与开练／语音方案</h1>
+<p class="sub">
+  你列的 15 条。<b>5 条这一轮已经做完并装到你手机上了</b>，剩下 10 条在这份文档里：
+  乐刻适配、开练重做、语音陪练、全产品审计。
+</p>
+
+
+<!-- ============ 00 状态 ============ -->
+<h2>00 &nbsp;/&nbsp; <b>15 条的状态</b></h2>
+
+<div class="status">
+  <div class="st"><span class="k">5a</span><span class="t">
+    <b>胶囊改回橙色</b>墨色撤了</span><span class="m ok">已装机</span></div>
+  <div class="st"><span class="k">5b</span><span class="t">
+    <b>细线加粗一档</b><code>#F0F0F1</code> → <code>#E2E2E4</code>，之前亮屏下看不见</span>
+    <span class="m ok">已装机</span></div>
+  <div class="st"><span class="k">5c</span><span class="t">
+    <b>动作详情改成就地卡片</b>不跳页。单击不是双击——双击没有任何提示，
+    app 里也没有第二处用双击</span><span class="m ok">已装机</span></div>
+  <div class="st"><span class="k">4a 4b</span><span class="t">
+    <b>动作库的图和点不开是同一个 bug</b>见第 04 节</span><span class="m ok">已装机</span></div>
+  <div class="st"><span class="k">2a</span><span class="t">
+    <b>今日训练 / 我的计划</b>你确认符合预期，这轮不动</span><span class="m ok">保持</span></div>
+  <div class="st"><span class="k">1a</span><span class="t">
+    <b>乐刻房间设施</b>第 01 节</span><span class="m now">本文档</span></div>
+  <div class="st"><span class="k">3a 3e</span><span class="t">
+    <b>开练模块交互逻辑 + 按参考图重做</b>第 02 节。绳索面拉按你说的当第一优先</span>
+    <span class="m now">本文档</span></div>
+  <div class="st"><span class="k">3b</span><span class="t">
+    <b>语音陪练实现方案</b>第 03 节</span><span class="m now">本文档</span></div>
+  <div class="st"><span class="k">3c 3d</span><span class="t">
+    <b>全产品审计 · 使用意愿低的根因</b>第 04 节</span><span class="m now">本文档</span></div>
+</div>
+
+
+<!-- ============ 01 乐刻 ============ -->
+<h2>01 &nbsp;/&nbsp; <b>乐刻适配</b></h2>
+<p class="lede">
+  我去查了乐刻的器材配置。<b>最关键的一条事实：乐刻官方没有公开统一的器材清单</b>，
+  门店之间差异大（普通店 vs Plus 店、老店 vs 新店），所以唯一准确的办法是到店确认。
+  这件事同时说明两件相反的事，而它们决定了方案。
+</p>
+
+<div class="cols">
+  <div class="col on">
+    <h4>标准化程度高 → 可以预填</h4>
+    <ul>
+      <li>门店普遍采用标准化配置：<b>有氧区约 10 台、力量区固定器械约 9 台</b></li>
+      <li>有氧：跑步机、椭圆机、划船机，部分门店动感单车</li>
+      <li>力量：史密斯架、综合训练器、哑铃、杠铃、深蹲架</li>
+      <li>基本都有<b>独立团操教室</b>（搏击 / 瑜伽 / 动感单车）</li>
+      <li>器械以乔山、力健等商用品牌为主</li>
+    </ul>
+  </div>
+  <div class="col">
+    <h4>门店差异大 → 必须允许改</h4>
+    <ul>
+      <li>官方无统一清单，<b>准确信息只能到店确认</b></li>
+      <li>哑铃上限各店不同，有反馈到 34kg</li>
+      <li>Plus 店场地更大、独立淋浴、超大团课房</li>
+      <li>高峰期自由重量区不够用，<b>「有」不等于「能用上」</b></li>
+    </ul>
+  </div>
+</div>
+
+<div class="card pick" style="margin-top:14px">
+  <h3>方案：乐刻标准配置当模板，用户只需要点掉没有的<span class="badge pick">建议</span></h3>
+  <p class="note">
+    现在的流程是「拍照 → AI 认出器材 → 确认」。对乐刻用户这是绕远路：
+    <b>你已经知道乐刻大概有什么了，拍照只是为了确认这一家的差异。</b>
+    所以把顺序倒过来——先给一份乐刻标准配置，你点掉没有的、补上多出来的，拍照变成可选的加速器。
+  </p>
+  <div class="cols">
+    <div class="col on">
+      <h4>1 &nbsp;选连锁 → 预填</h4>
+      <ul><li>选「乐刻」，19 件标准配置直接勾好</li>
+      <li><b>零拍照、零等待</b></li></ul>
+    </div>
+    <div class="col on">
+      <h4>2 &nbsp;点掉没有的</h4>
+      <ul><li>这家没有划船机？点掉</li>
+      <li>哑铃只到 20kg？改一下上限</li></ul>
+    </div>
+    <div class="col on">
+      <h4>3 &nbsp;拍照补差异</h4>
+      <ul><li>只在你想补的时候拍</li>
+      <li>识别结果和模板<b>对比着显示</b></li></ul>
+    </div>
+  </div>
+  <p class="note" style="margin:14px 0 0">
+    <b>和共享库是同一套数据。</b>模板是 <code>gyms</code> 表里 <code>chain = 'lefit'</code> 的默认器材集，
+    你的修改进 <code>gym_equipment</code>，别人也能看到。<b>乐刻用户越多，模板越准。</b>
+  </p>
+</div>
+
+<div class="card">
+  <h3>器材分类要补的东西</h3>
+  <p class="note">
+    现有 <code>ExerciseEquipment</code> 的枚举撑不住乐刻的实际配置。缺的两类：
+  </p>
+  <table>
+    <tr><th style="width:22%">要补</th><th style="width:26%">为什么</th><th>影响哪些动作</th></tr>
+    <tr><td><b>固定器械要分开</b><br><code>machine</code> 现在是一个笼统值</td>
+      <td>乐刻力量区约 9 台固定器械，每台只能做 1–2 个动作。「有器械」推不出动作</td>
+      <td>坐姿推胸、高位下拉、坐姿划船、腿举、腿弯举、腿屈伸、蝴蝶机、三头下压</td></tr>
+    <tr><td><b>团课房</b><br><code>studio</code></td>
+      <td>乐刻基本都有独立团操教室，里面有杠铃杆、踏板、垫子、壶铃、弹力带</td>
+      <td>团课房是<b>唯一保证有空地和垫子</b>的地方——自重和核心动作该推荐去那里</td></tr>
+    <tr><td><b>哑铃上限</b><br><code>dumbbellMaxKg</code></td>
+      <td>各店不同。上限 20 和上限 40 能做的动作不一样</td>
+      <td>影响所有哑铃动作的建议重量</td></tr>
+    <tr><td><span class="pill new">顺带</span>器械「被占」</td>
+      <td>高峰期自由重量区不够用。这是乐刻用户的真实痛点，不是器材有无问题</td>
+      <td>练中要能说「这个被占了，换一个」——见第 02 节</td></tr>
+  </table>
+</div>
+
+<p class="src">
+  乐刻器材配置来源：<a href="https://healthnews.sina.cn/2026-07-09/detail-inihewtc8645006.d.html?vt=4">新浪 · 乐刻运动附近有啥靠谱的健身</a>、
+  <a href="https://zhidao.baidu.com/question/525353434833414445.html">百度知道 · 乐刻健身房有哪些器材</a>、
+  <a href="https://baike.baidu.com/item/%E4%B9%90%E5%88%BB/23329552">百度百科 · 乐刻</a>。
+  官方未公开统一清单，以上为门店实测／介绍类信息，<b>所以产品里必须让用户能改</b>。
+</p>
+
+
+<!-- ============ 02 开练 ============ -->
+<h2>02 &nbsp;/&nbsp; <b>开练模块</b> &nbsp;·&nbsp; 为什么「怪异」，和怎么重做</h2>
+<p class="lede">
+  我把开练从头走了一遍。<b>怪异不是某一屏难看，是这个模块的心智模型和用户的不一样。</b>
+  用户心里是「一次训练」，代码里是三个独立页面加一台状态机，用户要替它做页面切换的决定。
+</p>
+
+<div class="card">
+  <h3>八条，按严重程度排</h3>
+  <div class="probs">
+    <div class="pr"><span class="n">1</span><span class="b">
+      <b>一次训练被切成三个页面。</b><code>/workout/strength</code> →
+      <code>/workout/cardio</code> → <code>/workout/review</code>。
+      力量做完要点「力量部分完成，进入有氧」，有氧做完要点「有氧完成，查看复盘」——
+      <b>两次页面跳转，用户替状态机按了两次确认</b>。
+      <em>一个容器页，阶段在里面换。用户不需要知道自己从 strength 走到了 cardio。</em></span></div>
+
+    <div class="pr"><span class="n">2</span><span class="b">
+      <b>「力量陪练」不是用户语言。</b>标题栏写的是模块名，不是你在干什么。
+      <em>标题换成进度：「第 2 个动作 · 已练 12 分钟」。模块名不用出现在屏幕上。</em></span></div>
+
+    <div class="pr"><span class="n">3</span><span class="b">
+      <b>每组之间强制 90 秒倒计时。</b>完成一组后进 <code>strengthRest</code>，
+      要点「跳过」才能继续。<b>对自重和时间类动作这是错的</b>——平板支撑做完不需要 90 秒。
+      <em>休息时长跟着动作类型走：力量 60–90 秒、核心 30 秒、灵活性不休息。可以长按改。</em></span></div>
+
+    <div class="pr"><span class="n">4</span><span class="b">
+      <b>练中没有「换掉这个动作」的出口。</b>器械被占、做了两下不舒服、这台调不动——
+      这是乐刻高峰期的日常，而现在唯一的出路是结束训练。
+      <em>练中页加「换一个」，从同类同器材里换，组数进度不丢。<b>这条对乐刻用户优先级最高。</b></em></span></div>
+
+    <div class="pr"><span class="n">5</span><span class="b">
+      <b>没有地方记实际重量。</b>抽出来的计划没有重量，屏幕上只显示器材和次数。
+      练完也不问你用了多少。<b>所以下一次没有任何参考</b>，每次都从零猜。
+      <em>组数格子点一下记完成，长按输入 kg。下次同一个动作直接显示「上次 12kg」。</em></span></div>
+
+    <div class="pr"><span class="n">6</span><span class="b">
+      <b>语音默认是关的。</b><code>voiceEnabled = false</code>。
+      「陪练」是这个 app 的差异化，而它默认不存在——第一次进去看到的是一个静音按钮。
+      <em>见第 03 节。</em></span></div>
+
+    <div class="pr"><span class="n">7</span><span class="b">
+      <b>看不到整个流程走到哪。</b>只有「动作 2 / 4」一个数字。不知道还剩多久、
+      后面是什么动作、有没有有氧。
+      <em>顶部一条细进度带，按动作分段，当前段亮着。</em></span></div>
+
+    <div class="pr"><span class="n">8</span><span class="b">
+      <b>练完的复盘没有产出。</b>存进历史之后，历史只是一个列表。
+      <em>见第 04 节——这是「使用意愿低」的主要来源。</em></span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>交互逻辑（3a）· 状态机</h3>
+  <p class="note">现在的状态机本身没问题，问题在于<b>它的状态变化被暴露成了页面跳转</b>。</p>
+  <div class="fsm" style="margin-bottom:10px">
+    <span class="s cut">/workout/strength</span><span class="a">→ 点按钮 →</span>
+    <span class="s cut">/workout/cardio</span><span class="a">→ 点按钮 →</span>
+    <span class="s cut">/workout/review</span>
+  </div>
+  <div class="fsm">
+    <span class="s on">准备</span><span class="a">→</span>
+    <span class="s on">第 N 组</span><span class="a">⇄</span>
+    <span class="s on">组间休息</span><span class="a">→</span>
+    <span class="s on">下一个动作</span><span class="a">→</span>
+    <span class="s on">有氧（如果有）</span><span class="a">→</span>
+    <span class="s on">练完</span>
+    <span class="a" style="flex-basis:100%;margin-top:6px">
+      全部在一个 <code>/workout</code> 容器里。阶段之间自动推进，
+      <b>用户只按三种键：记一组、换一个、说话。</b></span>
+  </div>
+  <p class="note" style="margin:14px 0 0">
+    <b>一屏一个主动作这条不变</b>，变的是「主动作」始终是「记这一组」，
+    而不是时不时变成「切换到下一个阶段」。
+  </p>
+</div>
+
+<h3 style="font-size:14px;font-weight:600;margin:28px 0 6px">
+  按参考图重做（3e）</h3>
+<p class="lede">
+  你给的 <code>vance-lab-selected.png</code> 里有五样东西现在 app 里一样都没用：
+  <b>米白底、人体肌肉图 + 目标肌群高亮、手绘橙色标注、荧光笔高亮、手绘蓝色涂鸦</b>。
+  开练是最该用它们的地方——因为练的时候你要知道「现在该有感觉的是哪块肌肉」。
+</p>
+
+<div class="shelf">
+
+  <!-- 屏 1 练中 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic"><use href="#i-chev"/></svg></span>
+        <span class="t" style="font-size:13px;font-weight:600">第 2 个 · 已练 12 分钟</span>
+        <span class="rnd"><svg class="ic"><use href="#i-phone"/></svg></span>
+      </div>
+
+      <div style="display:flex;gap:3px;flex:0 0 auto">
+        <i style="flex:1;height:3px;border-radius:2px;background:var(--o)"></i>
+        <i style="flex:1;height:3px;border-radius:2px;background:var(--o)"></i>
+        <i style="flex:1;height:3px;border-radius:2px;background:var(--o-line)"></i>
+        <i style="flex:1;height:3px;border-radius:2px;background:var(--o-line)"></i>
+      </div>
+
+      <div class="body">
+        <svg viewBox="0 0 120 210" xmlns="http://www.w3.org/2000/svg">
+          <g fill="#fff" stroke="#DADAD8" stroke-width="1.4">
+            <circle cx="60" cy="20" r="13"/>
+            <path d="M47 36h26l9 8 5 26-9 3-3-10v34H45V63l-3 10-9-3 5-26z"/>
+            <path d="M33 70l-5 34 8 2 6-30zM87 70l5 34-8 2-6-30z"/>
+            <path d="M47 97h11v58h-11zM62 97h11v58H62z"/>
+          </g>
+          <!-- 目标肌群高亮：肩后束 + 上背 -->
+          <g fill="#F2560F" fill-opacity=".8" stroke="#F2560F" stroke-width="1">
+            <ellipse cx="46" cy="47" rx="8" ry="6"/>
+            <ellipse cx="74" cy="47" rx="8" ry="6"/>
+            <path d="M50 52h20v12H50z" fill-opacity=".45"/>
+          </g>
+          <!-- 手绘箭头 -->
+          <path d="M96 40C106 44 104 52 88 50" stroke="#F2560F" stroke-width="1.6" fill="none"
+            stroke-linecap="round"/>
+          <path d="M88 50l5-3M88 50l4 4" stroke="#F2560F" stroke-width="1.6" fill="none"
+            stroke-linecap="round"/>
+          <!-- 手绘蓝涂鸦 -->
+          <g stroke="#2E6BE6" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".8">
+            <path d="M20 34l4 4M26 30l1 5M16 42l5 1"/>
+          </g>
+        </svg>
+        <span class="tagline" style="right:2px;top:26px">肩后束 · 上背</span>
+      </div>
+
+      <div>
+        <div style="font-size:19px;font-weight:700;letter-spacing:-.03em">绳索面拉</div>
+        <div style="font-size:10.5px;color:var(--ink2);margin-top:1px">
+          龙门架 · 绳索设在脸部高度 · 目标 3 × 12–15</div>
+      </div>
+
+      <div style="font-size:11px;line-height:1.7">
+        <span class="hlt">这一组该有感觉的是肩膀后面</span>，不是手臂。
+      </div>
+
+      <div class="sec">组数<span>点一下记一组 · 长按填重量</span></div>
+      <div class="sets"><i class="done">15<br>12kg</i><i class="now">第 2 组</i><i>—</i></div>
+
+      <div style="display:flex;gap:6px;flex:0 0 auto">
+        <div class="btn q" style="flex:1"><svg class="ic"><use href="#i-swap"/></svg>换一个</div>
+        <div class="btn" style="flex:1.5"><svg class="ic"><use href="#i-mic"/></svg>按住说话</div>
+      </div>
+    </div></div>
+    <p class="cap"><b>练中 · 按参考图</b>
+      米白底、人体图高亮肩后束、手绘箭头标注、荧光笔那一句是<b class="i">这一屏唯一要读的字</b>。<br>
+      「换一个」第一次有了出口——器械被占就换，组数不丢。</p>
+  </div>
+
+  <!-- 屏 2 换一个 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic"><use href="#i-chev"/></svg></span>
+        <span class="t" style="font-size:13px;font-weight:600">换掉绳索面拉</span>
+      </div>
+
+      <div class="banner warn">
+        龙门架被占了？下面三个能练到<b>同一块</b>，用别的器械。
+      </div>
+
+      <div class="sec">同样练肩后束和上背</div>
+      <div class="rows">
+        <div class="row on">
+          <span class="th"><svg class="ic" style="color:var(--o);font-size:15px"><use href="#i-dumbbell"/></svg></span>
+          <span class="g"><u>哑铃俯身侧平举</u><s>哑铃 · 这家有 · 12 件里第 3 件</s></span>
+          <span class="r">3 × 15</span></div>
+        <div class="row">
+          <span class="th"><svg class="ic" style="color:var(--o);font-size:15px"><use href="#i-machine"/></svg></span>
+          <span class="g"><u>蝴蝶机反向飞鸟</u><s>固定器械 · 这家有</s></span>
+          <span class="r">3 × 15</span></div>
+        <div class="row">
+          <span class="th"><svg class="ic" style="color:var(--ink3);font-size:15px"><use href="#i-row"/></svg></span>
+          <span class="g"><u>弹力带面拉</u><s>弹力带 · 在团课房</s></span>
+          <span class="r">3 × 20</span></div>
+      </div>
+
+      <div class="banner quiet" style="margin-top:auto">
+        换掉不算跳过。这一组的进度记在新动作上。
+      </div>
+      <div class="btn">换成哑铃俯身侧平举</div>
+    </div></div>
+    <p class="cap"><b>换一个</b><span class="badge pick">乐刻优先</span>
+      按<b class="i">目标肌群</b>换，不是按名字相似换。<br>
+      「这家有」来自共享器材库；「在团课房」是第 01 节要补的分类派上用场的地方。</p>
+  </div>
+
+  <!-- 屏 3 练完 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd"><span class="t">练完了</span><span class="m">45 分钟</span></div>
+
+      <div class="body" style="flex:0 0 118px">
+        <img style="max-height:112px" src="../FitnessCoach/Resources/Assets.xcassets/mascot-celebration.imageset/mascot-celebration@2x.png" alt="">
+      </div>
+
+      <div style="font-size:11.5px;line-height:1.8">
+        <span class="hlt">绳索面拉你比上次多加了 2kg。</span>
+        肩推今天跳过了，下次先用哑铃试轻的。
+      </div>
+
+      <div class="sec">这次的重量<span>都记住了</span></div>
+      <div class="rows">
+        <div class="row">
+          <span class="th"><svg class="ic" style="color:var(--o);font-size:14px"><use href="#i-cable"/></svg></span>
+          <span class="g"><u>绳索面拉</u><s>3 × 15</s></span>
+          <span class="r" style="color:var(--o);font-weight:600">12kg ↑2</span></div>
+        <div class="row">
+          <span class="th"><svg class="ic" style="color:var(--o);font-size:14px"><use href="#i-dumbbell"/></svg></span>
+          <span class="g"><u>哑铃卧推</u><s>4 × 8</s></span>
+          <span class="r">12kg —</span></div>
+        <div class="row">
+          <span class="th"><svg class="ic" style="color:var(--ink3);font-size:14px"><use href="#i-swap"/></svg></span>
+          <span class="g"><u style="color:var(--ink2)">坐姿肩推 · 跳过</u><s>肩不舒服</s></span></div>
+      </div>
+
+      <div class="banner ok">
+        下次同样的动作，会直接显示这次的重量。
+      </div>
+      <div class="btn">存起来</div>
+    </div></div>
+    <p class="cap"><b>练完</b>
+      <b class="i">重量是这一屏存在的理由</b>。现在的复盘只报百分比，
+      所以历史除了「练过」以外什么都没告诉你——这是第 04 节那条根因的另一半。</p>
+  </div>
+
+</div>
+
+
+<!-- ============ 03 语音 ============ -->
+<h2>03 &nbsp;/&nbsp; <b>语音陪练</b> &nbsp;·&nbsp; 实现方案</h2>
+<p class="lede">
+  仓库里<b>已经有三条完整的语音链路</b>，都能跑。问题不是没实现，是分工没说清、
+  默认关着、失败不可见。先把现状写准。
+</p>
+
+<div class="card">
+  <h3>现状 · 三条链路</h3>
+  <table>
+    <tr><th style="width:17%">链路</th><th style="width:31%">走什么</th><th>现在的状态</th></tr>
+    <tr>
+      <td><b>按住说话</b><br>一问一答</td>
+      <td class="f">SpeechRecognizer（本机识别）<br>→ /coach/turn（SSE）<br>→ /speech（MiniMax t2a_v2）<br>→ CoachSpeechPlayer</td>
+      <td><span class="pill keep">能用</span> 便宜、可靠、延迟可接受。适合「换个动作」「这个怎么做」这种一句话</td>
+    </tr>
+    <tr>
+      <td><b>电话</b><br>实时通话</td>
+      <td class="f">RealtimeSession（WebSocket）<br>→ Worker /realtime<br>→ MiniMax abab6.5s-chat<br>ASR asr-01</td>
+      <td><span class="pill fix">能用但藏着</span> Worker 注入 key、人设、记忆和动作库切片，<code>generate_plan</code> 在服务端执行。<b>入口不明显，默认不接通</b></td>
+    </tr>
+    <tr>
+      <td><b>朗读</b><br>教练说话</td>
+      <td class="f">CoachThread → /speech<br>→ CoachSpeechPlayer</td>
+      <td><span class="pill fix">有已知故障</span> TTS 失败的根因还没定位（backlog 1a）。需要复现一次挂 <code>wrangler tail</code> 取 MiniMax 真实错误码</td>
+    </tr>
+  </table>
+</div>
+
+<div class="card">
+  <h3>三个问题，和改法</h3>
+  <div class="probs">
+    <div class="pr"><span class="n">1</span><span class="b">
+      <b>默认静音，所以「陪练」默认不存在。</b><code>voiceEnabled</code> 初值 <code>false</code>，
+      第一次进练中页看到的是一个划掉的喇叭和一个按不动的按钮。
+      <em>第一次进练中页问一次，就一次：「要教练出声吗？」开 / 这次不用。
+      问在用得到它的地方，不是塞进设置页。</em></span></div>
+
+    <div class="pr"><span class="n">2</span><span class="b">
+      <b>两条链路没有分工，用户不知道该按哪个。</b>
+      底部「按住说话」和右上角电话按钮都是语音，名字上看不出区别。
+      <em>按用途命名而不是按技术命名：底部是<b>「问一句」</b>，
+      右上角是<b>「让教练一直听」</b>。前者一句话，后者整场。</em></span></div>
+
+    <div class="pr"><span class="n">3</span><span class="b">
+      <b>失败不可见。</b>TTS 挂了就是没声音，用户以为是自己手机静音了。
+      <code>turnIssue</code> 通道上一轮补上了，但朗读失败还是静默的。
+      <em>朗读失败显示一行灰字「这句没读出来」，<b>不要红横幅</b>——
+      读不出来不影响你继续练。</em></span></div>
+  </div>
+</div>
+
+<div class="card pick">
+  <h3>成本这件事，我按最保守做<span class="badge pick">要你确认</span></h3>
+  <p class="note">
+    MiniMax 的 key 是你朋友的。实时通话是持续开着的双向音频流，
+    比一问一答贵一个量级。所以：<b>电话默认不自动接通，必须你主动打；
+    挂断后不自动重连；退出练中页自动断开</b>（<code>onDisappear { realtime.disconnect() }</code> 已经是这个行为）。
+    一问一答走 <code>/coach/turn</code> + <code>/speech</code>，按次计费，默认可以开。
+  </p>
+</div>
+
+
+<!-- ============ 04 审计 ============ -->
+<h2>04 &nbsp;/&nbsp; <b>全产品审计</b> &nbsp;·&nbsp; 为什么使用意愿低</h2>
+<p class="lede">
+  这一节是你说的 3c 和 3d。我先说结论，再一页一页过。
+</p>
+
+<div class="card">
+  <h3>结论：三条路通向同一个地方，而练完之后什么都没留下</h3>
+  <div class="probs">
+    <div class="pr"><span class="n">A</span><span class="b">
+      <b>「今天练什么」有三个入口，用户不知道该用哪个。</b>
+      拍照现场出、让 AI 出一份、抽卡三选六——三条路最后都变成一份计划，
+      但产品没有告诉你什么时候该用哪条。<b>选择本身成了成本。</b>
+      <em>主路只留一条：拍照／选店 → 动作推荐 → 开练。
+      AI 出计划降级成「换一份」，抽卡降级成复习游戏（已经做了）。</em></span></div>
+
+    <div class="pr"><span class="n">B</span><span class="b">
+      <b>练完之后什么都没留下，所以没有回来的理由。</b>
+      这是最要命的一条。SessionRecord 存了时长和完成率，
+      <b>但没有存重量</b>。所以历史训练只能告诉你「练过」，
+      不能告诉你「上次这个动作用了多少」。
+      没有进步的证据，就没有第二天打开它的动机。
+      <em>练完记重量（第 02 节屏 3），下次同一个动作直接显示「上次 12kg」。
+      <b>这一条比任何 UI 改动都重要。</b></em></span></div>
+
+    <div class="pr"><span class="n">C</span><span class="b">
+      <b>差异化功能默认关闭。</b>语音陪练是这个 app 和 Keep／乐刻自带 app 的唯一区别，
+      而它默认静音。<b>用户体验到的是一个没有语音的健身记录 app</b>，
+      那当然不如已经装了的那个。
+      <em>第 03 节。</em></span></div>
+
+    <div class="pr"><span class="n">D</span><span class="b">
+      <b>教练不知道你上次做了什么。</b><code>realtimeMemories</code> 传的是偏好和伤病，
+      不传上次的训练数据。所以教练只能说通用建议，不能说「你上次面拉 10kg 做了 15 次，
+      今天试 12」。<b>一个记不住你训练的陪练，和一段录音没区别。</b>
+      <em>把最近 3 次的动作 + 重量放进 prompt 上下文。数据已经在 D1 的
+      <code>set_logs</code> 里，只是没被读出来。</em></span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>逐页审计</h3>
+  <table>
+    <tr><th style="width:16%">页面</th><th style="width:10%">处置</th><th>问题 / 动作</th></tr>
+    <tr><td><b>今天</b></td><td><span class="pill keep">你已确认</span></td>
+      <td>不动。第 01 节的乐刻模板会加在地点框里</td></tr>
+    <tr><td><b>我的计划</b></td><td><span class="pill keep">你已确认</span></td>
+      <td>不动。多份计划归档（backlog 2c）还没做，所以列表现在只有一份</td></tr>
+    <tr><td><b>练中</b></td><td><span class="pill fix">重做</span></td>
+      <td>第 02 节八条</td></tr>
+    <tr><td><b>有氧</b></td><td><span class="pill fix">并入练中</span></td>
+      <td>独立页面没有理由。它和力量的区别只是计时方式</td></tr>
+    <tr><td><b>练完复盘</b></td><td><span class="pill fix">重做</span></td>
+      <td>加重量记录和「比上次」——这是根因 B</td></tr>
+    <tr><td><b>计划详情</b></td><td><span class="pill fix">换皮</span></td>
+      <td>还是打卡环 + 四个数字磁贴那一套旧设计</td></tr>
+    <tr><td><b>动作详情页</b></td><td><span class="pill cut">删页面</span></td>
+      <td>已经被就地卡片替代（5c）。<code>/exercises/&lt;id&gt;</code> 这条路由留给动作库用</td></tr>
+    <tr><td><b>动作库</b></td><td><span class="pill keep">已修</span></td>
+      <td>4a／4b 已装机。50 条都有插画、能展开</td></tr>
+    <tr><td><b>抽卡复习</b></td><td><span class="pill fix">换皮</span></td>
+      <td>橙粗框 + 打勾那一套，按 v2 方案第 04 节改</td></tr>
+    <tr><td><b>课 · 3 个</b></td><td><span class="pill fix">改文案</span></td>
+      <td>7 节压 3 节 + 去 AI 味，约 60 处。见 v2 方案第 05 节</td></tr>
+    <tr><td><b>档案</b></td><td><span class="pill fix">换皮</span></td>
+      <td>教练记忆列表还是长列表，默认只显示 4 条那条没做（backlog 2b）</td></tr>
+    <tr><td><b>引导</b></td><td><span class="pill keep">留</span></td>
+      <td>不动。它收的答案在喂计划生成</td></tr>
+    <tr><td><b>教练提示词</b></td><td><span class="pill fix">合并</span></td>
+      <td>有温度的那份躺在 <code>gateway/coach-prompt.mjs</code> 没被调用，
+      线上人设只有七个字。改它会改变教练说的每一句话，<b>要你听一遍</b></td></tr>
+  </table>
+</div>
+
+
+<!-- ============ 05 顺序 ============ -->
+<h2>05 &nbsp;/&nbsp; <b>落地顺序</b></h2>
+<p class="lede">
+  按「改完之后使用意愿会不会变」排，不按工作量排。
+</p>
+
+<div class="status">
+  <div class="st"><span class="k">1</span><span class="t">
+    <b>练完记重量 + 下次显示「上次多少」</b>
+    根因 B。数据结构要加一列，但这是唯一能造出「回来的理由」的改动</span>
+    <span class="m next">1 天</span></div>
+  <div class="st"><span class="k">2</span><span class="t">
+    <b>练中加「换一个」+ 休息时长跟动作类型走</b>
+    乐刻高峰期的日常。绳索面拉按你说的当第一个接上共享器材库的动作</span>
+    <span class="m next">半天</span></div>
+  <div class="st"><span class="k">3</span><span class="t">
+    <b>三个页面合成一个 /workout 容器</b>
+    去掉两次「点按钮进下一阶段」</span><span class="m next">半天</span></div>
+  <div class="st"><span class="k">4</span><span class="t">
+    <b>练中按参考图重做</b>米白底、人体图高亮、手绘标注、荧光笔。
+    人体图现在只有 <code>lab-body-map-chest</code> 一张，<b>要补 5–6 张或改成一张可高亮的</b></span>
+    <span class="m next">1 天</span></div>
+  <div class="st"><span class="k">5</span><span class="t">
+    <b>语音：第一次进练中页问一次 + 两条链路按用途改名 + 失败可见</b></span>
+    <span class="m next">半天</span></div>
+  <div class="st"><span class="k">6</span><span class="t">
+    <b>乐刻模板 + 器材分类补齐 + 共享库（B 方案，含定位）</b></span>
+    <span class="m next">2 天</span></div>
+  <div class="st"><span class="k">7</span><span class="t">
+    <b>把最近 3 次训练放进教练上下文</b>根因 D。等第 1 步的数据先存起来</span>
+    <span class="m next">半天</span></div>
+  <div class="st"><span class="k">8</span><span class="t">
+    <b>抽卡换皮、计划详情换皮、档案换皮、课文案</b>纯打磨</span>
+    <span class="m next">1.5 天</span></div>
+</div>
+
+
+<div class="open">
+  <p><b>三件要你定：</b></p>
+  <p>① <b>顺序。</b>我把「练完记重量」排在第一，在所有 UI 改动之前——
+  因为再好看的界面也造不出回来的理由。你如果更想先看到界面变好，我就把 4 提到前面。</p>
+  <p>② <b>人体肌肉图。</b>参考图那张只有胸（<code>lab-body-map-chest</code>）。
+  要么补 5–6 张（肩背腿臀核心），要么做成一张人体图 + 可切换高亮区域。
+  <b>后者省素材但要你画一次带分区的底图。</b></p>
+  <p>③ <b>教练提示词</b>什么时候改。改完教练说的每一句话都会变，得你听一遍才能判断，
+  所以我一直没动。</p>
+</div>
+
+</div>
+</body>
+</html>

@@ -21,6 +21,10 @@ struct HomeView: View {
     /// Held here rather than inside `TodayTab` because the 开练 button lives in
     /// the bottom bar, outside the tab's own view tree.
     @State private var recommendedIDs: [String] = []
+    /// The movement whose peek card is open. Held at this level so the card can
+    /// cover the tab bar too — a card that leaves the bar showing reads as a
+    /// sheet you have to dismiss rather than a detail you glanced at.
+    @State private var peekID: String?
 
     @Query(filter: #Predicate<MemoryRecord> { $0.active })
     private var activeMemories: [MemoryRecord]
@@ -61,7 +65,11 @@ struct HomeView: View {
 
             switch tab {
             case .today:
-                TodayTab(recommendedIDs: $recommendedIDs, path: $path)
+                TodayTab(
+                    recommendedIDs: $recommendedIDs,
+                    peekID: $peekID,
+                    path: $path
+                )
             case .plans:
                 PlansTab(path: $path)
             }
@@ -77,6 +85,19 @@ struct HomeView: View {
                 }
             }
         }
+        .overlay {
+            if let peekID, let exercise = ExerciseCatalog.exercise(id: peekID) {
+                ExercisePeek(
+                    exercise: exercise,
+                    onSwap: {
+                        replaceRecommendation(peekID)
+                        closePeek()
+                    },
+                    onClose: closePeek
+                )
+                .transition(.opacity)
+            }
+        }
         .onAppear { session.daily.startIfNeeded() }
         // The push has to wait for the sheet to be gone: navigating while it is
         // still on screen drops the destination silently.
@@ -87,6 +108,33 @@ struct HomeView: View {
             }
         }) {
             ProfileSheet(onOpenPlan: { opensPlanAfterProfile = true })
+        }
+    }
+
+    // MARK: - Peek
+
+    private func closePeek() {
+        withAnimation(.easeOut(duration: 0.18)) { peekID = nil }
+    }
+
+    /// Swaps one card out without redrawing the other three. 换一批 rerolls
+    /// everything; from inside the card the user has judged this one movement.
+    private func replaceRecommendation(_ id: String) {
+        guard let slot = recommendedIDs.firstIndex(of: id),
+            let current = ExerciseCatalog.exercise(id: id),
+            let store
+        else { return }
+
+        let taken = Set(recommendedIDs)
+        let pool = ExerciseCatalog.available(for: store.profile() ?? UserProfile())
+            .filter { $0.category == current.category && !taken.contains($0.id) }
+        guard
+            let next = pool.filter({ UIImage(named: $0.animationAssetName) != nil })
+                .randomElement() ?? pool.randomElement()
+        else { return }
+
+        withAnimation(.easeInOut(duration: 0.22)) {
+            recommendedIDs[slot] = next.id
         }
     }
 
@@ -154,6 +202,7 @@ private struct TodayTab: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.workoutStore) private var store
     @Binding var recommendedIDs: [String]
+    @Binding var peekID: String?
     @Binding var path: [Route]
 
     @State private var vision = GymVision(userID: InstallIdentity.current)
@@ -188,7 +237,13 @@ private struct TodayTab: View {
             RecommendationGrid(
                 exercises: recommendedIDs.compactMap(ExerciseCatalog.exercise),
                 onSwap: { recommend() },
-                onOpen: { path.append(.exerciseDetail($0.id)) }
+                // Opens a card over this page rather than pushing a screen.
+                // Checking what a movement is should not cost you your place.
+                onOpen: { exercise in
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        peekID = exercise.id
+                    }
+                }
             )
         }
         .onAppear {
@@ -444,6 +499,123 @@ private struct RecommendationGrid: View {
     }
 }
 
+// MARK: - Peek card
+
+/// The movement, over the page you were on.
+///
+/// This replaces pushing `/exercises/<id>`. Checking what 绳索面拉 is should
+/// not cost you the four cards you were choosing between — and coming back
+/// used to mean a header, a back button and a scroll position to restore.
+private struct ExercisePeek: View {
+    let exercise: ExerciseDefinition
+    let onSwap: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            // Tapping anywhere off the card closes it, so the card needs no
+            // close button of its own competing with 换一个.
+            Color.black.opacity(0.28)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onClose)
+
+            card
+                .padding(.horizontal, 22)
+        }
+        .accessibilityIdentifier("exercise-peek-\(exercise.id)")
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ExerciseArtwork(exercise: exercise, size: 168)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 18)
+
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(exercise.name)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(Theme.mainText)
+                    Text(exercise.englishName)
+                        .font(Theme.rowMeta)
+                        .foregroundStyle(Theme.secondaryText)
+                }
+
+                HStack(spacing: 5) {
+                    FineChip(text: exercise.muscleLabel, selected: true)
+                    FineChip(text: exercise.equipmentLabel)
+                    FineChip(text: exercise.prescription)
+                }
+
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(exercise.coachingTips, id: \.self) { tip in
+                        HStack(alignment: .top, spacing: 9) {
+                            Circle()
+                                .fill(Theme.primary)
+                                .frame(width: 4, height: 4)
+                                .padding(.top, 7)
+                            Text(tip)
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(Theme.mainText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
+                if !exercise.contraindications.isEmpty {
+                    FineNotice(text: cautionText, kind: .warning)
+                }
+
+                HStack(spacing: 8) {
+                    Button(action: onSwap) {
+                        Text("换一个")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                                    .strokeBorder(Theme.border, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("peek-swap")
+
+                    Button(action: onClose) {
+                        Text("就练这个")
+                            .font(.system(size: 14.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 42)
+                            .background(
+                                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                                    .fill(Theme.primary)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("peek-keep")
+                }
+                .padding(.top, 2)
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 18)
+            .padding(.top, 4)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Theme.background)
+        )
+        .shadow(color: .black.opacity(0.18), radius: 26, y: 10)
+    }
+
+    private var cautionText: String {
+        let labels = exercise.contraindications.map(\.label).sorted().joined(separator: "、")
+        return "\(labels)不适时谨慎或跳过；持续不适请咨询专业人士。"
+    }
+}
+
 // MARK: - 我的计划
 
 /// Plans, the three lessons, and what you already did. Nothing here is urgent,
@@ -471,68 +643,98 @@ private struct PlansTab: View {
             lessonSection
             historySection
 
-            HStack(spacing: 8) {
-                GhostButton(title: "动作库", symbol: "list.bullet") {
-                    path.append(.exerciseLibrary)
+            // Two hairline chips rather than two filled orange pills. These are
+            // side doors, and a filled pill claims the same weight as 开练.
+            HStack(spacing: 7) {
+                Button { path.append(.exerciseLibrary) } label: {
+                    FineChip(text: "动作库")
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("plans-open-library")
 
-                GhostButton(title: "抽卡复习", symbol: "rectangle.stack") {
-                    path.append(.exerciseDraw)
+                Button { path.append(.exerciseDraw) } label: {
+                    FineChip(text: "抽卡复习")
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("plans-open-draw")
+
+                Spacer()
             }
+            .padding(.top, 2)
         }
     }
 
+    /// 计划 — one row per stored plan, plus whatever the coach is doing.
+    ///
+    /// The generate button used to call `syncPlan(generateIfMissing:)`, whose
+    /// generate branch only fires when no plan exists, so with a plan in hand
+    /// the tap was a no-op. It calls `requestPlanFromCoach` now, which asks for
+    /// a replacement instead — and the failure has somewhere to land: before
+    /// this, `planError` was never rendered anywhere, so a failed generation
+    /// looked exactly like a dead button.
     private var planSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "计划", detail: session.canStartWorkout ? "1 份在用" : nil)
-
-            Button {
-                path.append(.myPlan)
-            } label: {
-                HStack(spacing: 12) {
-                    PlanThumbnail(
-                        symbol: session.canStartWorkout ? session.plan.symbol : "sparkles",
-                        size: 44
+        VStack(alignment: .leading, spacing: 8) {
+            FineLabel(text: "计划") {
+                Button {
+                    Task { await session.requestPlanFromCoach() }
+                } label: {
+                    Label(
+                        session.canStartWorkout ? "换一份" : "让 AI 出一份",
+                        systemImage: "sparkles"
                     )
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(session.canStartWorkout ? session.plan.title : "还没有计划")
-                            .font(Theme.bodyStrong)
-                            .foregroundStyle(Theme.mainText)
-                        Text(
-                            session.canStartWorkout
-                                ? "\(session.plan.strengthExercises.count) 个动作"
-                                : "让 AI 按你的目标出一份"
-                        )
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                    }
-
-                    Spacer(minLength: 6)
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.secondaryText)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(session.isPlanLoading ? Theme.border : Theme.primary)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface)
-                )
+                .buttonStyle(.plain)
+                .disabled(session.isPlanLoading)
+                .accessibilityIdentifier("plans-request-plan")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("plans-my-plan")
 
-            GhostButton(
-                title: session.isPlanLoading ? "正在生成…" : "让 AI 出一份",
-                symbol: "sparkles"
-            ) {
-                Task { await session.syncPlan(generateIfMissing: true) }
+            FineList {
+                Button {
+                    path.append(.myPlan)
+                } label: {
+                    FineRow(
+                        selected: session.canStartWorkout,
+                        showsDivider: false,
+                        leading: {
+                            if session.canStartWorkout,
+                                let first = session.plan.strengthExercises.first
+                            {
+                                ExerciseArtwork(
+                                    exerciseID: first.id,
+                                    name: first.name,
+                                    size: Theme.rowThumb
+                                )
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(Theme.border)
+                            }
+                        },
+                        title: session.canStartWorkout ? session.plan.title : "还没有计划",
+                        subtitle: session.canStartWorkout
+                            ? "在用 · \(session.plan.strengthExercises.count) 个动作"
+                            : "让 AI 按你的目标出一份",
+                        trailing: { FineChevron() }
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("plans-my-plan")
             }
-            .disabled(session.isPlanLoading)
+
+            if session.isPlanLoading {
+                FineNotice(text: "教练正在按你的目标出计划…")
+                    .accessibilityIdentifier("plans-generating")
+            } else if let error = session.planError {
+                FineNotice(
+                    text: error,
+                    kind: .warning,
+                    actionTitle: "重试",
+                    action: { Task { await session.requestPlanFromCoach() } }
+                )
+                .accessibilityIdentifier("plans-plan-error")
+            }
         }
     }
 
@@ -540,33 +742,31 @@ private struct PlansTab: View {
     /// lesson is not a movement, and using a movement picture for one would
     /// promise a set list the lesson does not contain.
     private var lessonSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(
-                title: "课",
-                detail: "\(min(labProgress.masteredCount, LessonTile.all.count)) / \(LessonTile.all.count)"
-            )
+        VStack(alignment: .leading, spacing: 8) {
+            FineLabel(text: "课") {
+                FineDetail(
+                    text: "\(min(labProgress.masteredCount, LessonTile.all.count)) / \(LessonTile.all.count)"
+                )
+            }
 
-            HStack(spacing: 8) {
+            FineList {
                 ForEach(Array(LessonTile.all.enumerated()), id: \.element.day) { index, tile in
                     Button {
                         path.append(.labLesson(tile.day))
                     } label: {
-                        VStack(spacing: 4) {
-                            Mascot(pose: tile.pose, size: 44)
-                                .opacity(isOpen(tile, at: index) ? 1 : 0.35)
-                            Text(tile.title)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.mainText)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(2)
-                        }
-                        .padding(.vertical, 10)
-                        .frame(maxWidth: .infinity)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(isCurrent(tile, at: index) ? Theme.lightOrange : Theme.surface)
+                        FineRow(
+                            selected: isCurrent(tile, at: index),
+                            showsDivider: index > 0,
+                            leading: {
+                                Mascot(pose: tile.pose, size: Theme.rowThumb)
+                                    .opacity(isOpen(tile, at: index) ? 1 : 0.3)
+                            },
+                            title: tile.title,
+                            subtitle: tile.detail,
+                            trailing: {
+                                if isOpen(tile, at: index) { FineChevron() }
+                            }
                         )
-                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("plans-lesson-\(tile.day)")
@@ -592,25 +792,52 @@ private struct PlansTab: View {
     }
 
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(
-                title: "历史训练",
-                detail: visibleSessions.isEmpty ? nil : "\(visibleSessions.count) 次"
-            )
+        VStack(alignment: .leading, spacing: 8) {
+            FineLabel(text: "历史训练") {
+                if !visibleSessions.isEmpty {
+                    FineDetail(text: "\(visibleSessions.count) 次")
+                }
+            }
 
             if visibleSessions.isEmpty {
                 Text("练完一次就会出现在这里。")
-                    .font(Theme.caption)
+                    .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondaryText)
             } else {
-                VStack(spacing: 8) {
-                    ForEach(visibleSessions.prefix(3)) { record in
-                        HistoryRow(record: record)
+                FineList {
+                    ForEach(Array(visibleSessions.prefix(3).enumerated()), id: \.element.id) {
+                        index, record in
+                        FineRow(
+                            showsDivider: index > 0,
+                            leading: {
+                                Image(
+                                    systemName: record.completionPercent >= 100
+                                        ? "checkmark.circle.fill" : "circle.lefthalf.filled"
+                                )
+                                .font(.system(size: 15))
+                                .foregroundStyle(
+                                    record.completionPercent >= 100
+                                        ? Theme.success : Theme.primary
+                                )
+                            },
+                            title: record.planTitle,
+                            subtitle:
+                                "\(record.startedAt.formatted(Self.dayFormat)) · \(record.durationMinutes) 分",
+                            trailing: {
+                                Text("\(record.completionPercent)%")
+                                    .font(Theme.rowMeta)
+                                    .foregroundStyle(Theme.secondaryText)
+                                    .monospacedDigit()
+                            }
+                        )
                     }
                 }
             }
         }
     }
+
+    private static let dayFormat: Date.FormatStyle =
+        .dateTime.month(.defaultDigits).day(.defaultDigits)
 }
 
 /// The three lessons as they appear on the tile row.
@@ -621,14 +848,18 @@ private struct PlansTab: View {
 private struct LessonTile: Identifiable {
     let day: Int
     let title: String
+    /// How long it takes and whether it needs you to be in the gym. The
+    /// three-icon grid this replaced had no room for either, and "到店做" is
+    /// the thing that decides whether you can start it right now.
+    let detail: String
     let pose: MascotPose
 
     var id: Int { day }
 
     static let all: [LessonTile] = [
-        LessonTile(day: 2, title: "先去哪个区", pose: .point),
-        LessonTile(day: 3, title: "做对了什么感觉", pose: .dumbbell),
-        LessonTile(day: 6, title: "怎么排一周", pose: .stretch),
+        LessonTile(day: 2, title: "先去哪个区", detail: "12 分钟 · 到店做", pose: .point),
+        LessonTile(day: 3, title: "做对了什么感觉", detail: "15 分钟 · 到店做", pose: .dumbbell),
+        LessonTile(day: 6, title: "怎么排一周", detail: "10 分钟 · 在家看", pose: .stretch),
     ]
 }
 

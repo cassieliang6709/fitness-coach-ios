@@ -4,9 +4,11 @@ enum Theme {
 
     // MARK: - Color
 
-    static let primary = Color(hex: 0xFF5A1F)
+    // Half a step deeper than the old 0xFF5A1F. At small sizes — a 10pt chip
+    // label, a 1pt rule — the brighter orange loses its edge against white.
+    static let primary = Color(hex: 0xF2560F)
     static let active = Color(hex: 0xFF6B1A)
-    static let lightOrange = Color(hex: 0xFFF2EB)
+    static let lightOrange = Color(hex: 0xFFF6F1)
     static let mainText = Color(hex: 0x171717)
     static let secondaryText = Color(hex: 0x71717A)
     static let border = Color(hex: 0xECECEC)
@@ -36,6 +38,34 @@ enum Theme {
     static let body = Font.system(size: 15)
     static let bodyStrong = Font.system(size: 15, weight: .medium)
     static let caption = Font.system(size: 13)
+
+    // MARK: - Fine scale
+    //
+    // Three rules, and they are the whole difference between the old screens
+    // and these:
+    //
+    //   1. A hairline where a fill would do. A list of filled rounded blocks
+    //      reads as heavy no matter how small the type is — seven or eight
+    //      grey bricks stacked is what made the old pages look coarse.
+    //   2. Whitespace where a border would do.
+    //   3. One step down on every weight.
+
+    /// Lighter than `border`: this is a divider inside a list, not the edge of
+    /// a container. At `border` weight a five-row list looks like a table —
+    /// but at 0xF0F0F1 it disappeared on a bright screen, so it sits one step
+    /// darker than the first attempt.
+    static let hairline = Color(hex: 0xE2E2E4)
+
+    static let rowHeight: CGFloat = 44
+    static let rowThumb: CGFloat = 30
+    static let chipRadius: CGFloat = 5
+
+    /// Uppercase-ish section label: small, tertiary, wide-tracked. Loud section
+    /// titles compete with the content under them for the same attention.
+    static let sectionLabel = Font.system(size: 11, weight: .semibold)
+    static let rowTitle = Font.system(size: 14, weight: .medium)
+    static let rowMeta = Font.system(size: 11.5)
+    static let chipLabel = Font.system(size: 11)
 }
 
 extension Color {

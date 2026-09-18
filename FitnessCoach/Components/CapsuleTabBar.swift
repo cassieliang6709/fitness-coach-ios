@@ -52,13 +52,13 @@ struct CapsuleTabBar: View {
                 .accessibilityAddTraits(selection == tab ? [.isSelected, .isButton] : .isButton)
             }
         }
-        .padding(4)
+        .padding(3)
         .background(
             Capsule(style: .continuous)
-                .fill(Theme.surface)
-                .overlay(Capsule(style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+                .fill(Theme.background)
+                .overlay(Capsule(style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
         )
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+        .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
     }
 
     /// `minWidth` rather than `maxWidth: .infinity`: the bar stays a compact
@@ -72,14 +72,14 @@ struct CapsuleTabBar: View {
 
         HStack(spacing: 5) {
             Image(systemName: tab.symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12.5, weight: .medium))
             Text(tab.label)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: active ? .semibold : .medium))
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 12)
-        .frame(minWidth: 108)
-        .frame(height: Theme.tapTarget)
+        .frame(minWidth: 104)
+        .frame(height: 40)
         .background {
             if active {
                 Capsule(style: .continuous)

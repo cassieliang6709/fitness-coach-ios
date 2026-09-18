@@ -24,25 +24,6 @@ struct ExerciseLibraryView: View {
         ExerciseCatalog.all.count - safeExercises.count
     }
 
-    private var usesServerCatalog: Bool {
-        !session.exerciseCatalog.isEmpty
-    }
-
-    private var filteredServerExercises: [ExerciseCatalogItem] {
-        session.exerciseCatalog.filter { exercise in
-            let matchesMuscle =
-                selectedMuscle.map { exercise.muscleGroups.contains($0) } ?? true
-            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesSearch =
-                query.isEmpty
-                || exercise.displayName.localizedCaseInsensitiveContains(query)
-                || exercise.englishName.localizedCaseInsensitiveContains(query)
-                || exercise.muscleLabel.localizedCaseInsensitiveContains(query)
-                || exercise.equipmentLabel.localizedCaseInsensitiveContains(query)
-            return matchesMuscle && matchesSearch
-        }
-    }
-
     private var filteredExercises: [ExerciseDefinition] {
         safeExercises.filter { exercise in
             let matchesLevel = selectedLevel == nil || exercise.level == selectedLevel
@@ -66,9 +47,7 @@ struct ExerciseLibraryView: View {
         MobileAppShell {
             PageHeader(
                 title: "动作库",
-                subtitle: usesServerCatalog
-                    ? "已连接完整库 · \(session.exerciseCatalog.count) 个动作"
-                    : "离线精选 · \(safeExercises.count) / 50 个适合当前设置",
+                subtitle: "\(safeExercises.count) / \(ExerciseCatalog.all.count) 个适合当前设置",
                 style: .large,
                 onBack: { path.removeLast() }
             ) {
@@ -79,35 +58,21 @@ struct ExerciseLibraryView: View {
                 LazyVStack(alignment: .leading, spacing: Theme.cardSpacing) {
                     safetySummary
                     searchField
-                    if !usesServerCatalog {
-                        levelFilters
-                    }
+                    levelFilters
                     muscleFilters
 
                     HStack(alignment: .firstTextBaseline) {
-                        Text(usesServerCatalog ? "全部动作" : "可用动作")
+                        Text("可用动作")
                             .font(Theme.cardTitle)
                             .foregroundStyle(Theme.mainText)
                         Spacer()
-                        Text(
-                            "\(usesServerCatalog ? filteredServerExercises.count : filteredExercises.count) 个"
-                        )
+                        Text("\(filteredExercises.count) 个")
                         .font(Theme.caption)
                         .foregroundStyle(Theme.secondaryText)
                     }
                     .padding(.top, 2)
 
-                    if session.isCatalogLoading && !usesServerCatalog {
-                        ProgressView("正在连接完整动作库…")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 36)
-                    } else if usesServerCatalog && filteredServerExercises.isEmpty {
-                        emptyState
-                    } else if usesServerCatalog {
-                        ForEach(filteredServerExercises) { exercise in
-                            card(for: exercise)
-                        }
-                    } else if filteredExercises.isEmpty {
+                    if filteredExercises.isEmpty {
                         emptyState
                     } else {
                         ForEach(filteredExercises) { exercise in
@@ -119,11 +84,6 @@ struct ExerciseLibraryView: View {
                 .padding(.bottom, 24)
             }
         }
-        .task {
-            if session.exerciseCatalog.isEmpty {
-                await session.syncExerciseCatalog()
-            }
-        }
     }
 
     private var safetySummary: some View {
@@ -131,7 +91,7 @@ struct ExerciseLibraryView: View {
             Mascot(pose: .point, size: 54)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(usesServerCatalog ? "完整动作库已连接" : "已经替你筛过一遍")
+                Text("已经替你筛过一遍")
                     .font(Theme.bodyStrong)
                     .foregroundStyle(Theme.mainText)
 
@@ -150,9 +110,6 @@ struct ExerciseLibraryView: View {
     }
 
     private var safetySummaryText: String {
-        if usesServerCatalog {
-            return "计划生成会按你已确认的器械筛选；浏览完整目录不代表医疗安全推荐。"
-        }
         let venue = "当前场地：\(profile.venue.label)"
         guard hiddenCount > 0 else { return "\(venue)。当前没有需要隐藏的动作。" }
 

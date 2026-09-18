@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vance · 第二轮方案</title>
+<style>
+  :root{
+    --o:#F2560F; --o-tint:#FFF6F1; --o-line:#F6D9C9;
+    --ink:#1A1A1A; --ink2:#78787D; --ink3:#B4B4B8;
+    --hair:#F0F0F1;        /* 1px 细线，比 border 浅一档 */
+    --line:#E6E6E8;
+    --board:#F4F4F2; --surface:#FBFBFA;
+    --warn:#FDF8EE; --warnl:#EEE0C4; --warnt:#7A5418;
+    --bad:#FDF1F1; --badl:#EFD2D2; --badt:#94383A;
+    --ok:#F1F8F3; --okl:#D3E8DB; --okt:#2C6B45;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--board);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.62;
+    font-feature-settings:"tnum" 0}
+  .board{max-width:1120px;margin:0 auto;padding:56px 32px 130px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;
+    background:#fff;border:1px solid var(--hair);border-radius:3px;padding:0 4px}
+
+  h1{font-size:23px;margin:0;font-weight:650;letter-spacing:-.02em}
+  .sub{font-size:13.5px;color:var(--ink2);margin:9px 0 0;max-width:72ch}
+  h2{font-size:11.5px;margin:64px 0 20px;color:var(--ink3);font-weight:600;
+    letter-spacing:.09em}
+  h2 b{color:var(--ink);font-weight:600;letter-spacing:.01em}
+  .lede{font-size:13px;color:var(--ink2);max-width:74ch;margin:-6px 0 22px}
+  .ic{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.4;
+    stroke-linecap:round;stroke-linejoin:round}
+  .art{display:block}
+
+  /* ---------- 顺序 ---------- */
+  .queue{background:#fff;border-radius:14px;max-width:940px;overflow:hidden}
+  .q{display:flex;gap:13px;align-items:baseline;padding:14px 18px;
+    border-top:1px solid var(--hair)}
+  .q:first-child{border-top:0}
+  .q .n{width:18px;height:18px;border-radius:50%;background:var(--ink);color:#fff;
+    font-size:10.5px;font-weight:600;display:flex;align-items:center;
+    justify-content:center;flex:0 0 18px}
+  .q .t{flex:1;font-size:12.5px;color:var(--ink2)}
+  .q .t b{display:block;font-size:13.5px;font-weight:600;color:var(--ink);
+    margin-bottom:1px;letter-spacing:-.01em}
+  .q .tag{font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;
+    white-space:nowrap;flex:0 0 auto;letter-spacing:.02em}
+  .tag.now{background:var(--ok);color:var(--okt)}
+  .tag.wait{background:var(--warn);color:var(--warnt)}
+  .tag.copy{background:#F1F4FA;color:#3C5A94}
+
+  /* ---------- 卡 ---------- */
+  .card{background:#fff;border-radius:16px;padding:22px 24px;margin-bottom:14px}
+  .card.pick{background:#FFFDFB;box-shadow:inset 0 0 0 1px var(--o-line)}
+  .card h3{margin:0 0 3px;font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+  .card .note{font-size:12.5px;color:var(--ink2);margin:0 0 16px;max-width:80ch}
+  .badge{display:inline-block;font-size:10px;font-weight:600;padding:1.5px 7px;
+    border-radius:4px;margin-left:7px;vertical-align:2px;letter-spacing:.02em}
+  .badge.pick{background:var(--o);color:#fff}
+  .badge.no{background:#EDEDEF;color:var(--ink2)}
+
+  .cols{display:flex;gap:12px;flex-wrap:wrap}
+  .col{flex:1;min-width:200px;border-radius:12px;padding:14px 15px;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .col.on{background:var(--o-tint);box-shadow:inset 0 0 0 1px var(--o-line)}
+  .col h4{margin:0 0 8px;font-size:12.5px;font-weight:600}
+  .col ul{margin:0;padding-left:14px;font-size:11.5px;color:var(--ink2);line-height:1.75}
+  .col li b{color:var(--ink);font-weight:600}
+  .col.on ul{color:#8A5436}
+  .col.on li b{color:#6B3A1C}
+
+  /* ---------- 诊断 ---------- */
+  .why{background:var(--bad);border-radius:12px;padding:15px 17px;font-size:12.5px;
+    color:var(--badt);margin:0 0 12px}
+  .why b{color:#70262A;font-weight:600}
+  .fix{background:var(--ok);border-radius:12px;padding:15px 17px;font-size:12.5px;
+    color:var(--okt)}
+  .fix b{color:#1D5233;font-weight:600}
+  pre{margin:9px 0 0;background:#fff;border:1px solid var(--hair);border-radius:9px;
+    padding:11px 13px;font-size:11px;line-height:1.75;overflow-x:auto;color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  pre .del{color:#94383A}
+  pre .add{color:#2C6B45}
+  pre .dim{color:var(--ink3)}
+
+  /* ================= 手机稿 · 精细档 ================= */
+  .shelf{display:flex;flex-wrap:wrap;gap:40px 26px;align-items:flex-start;margin-top:6px}
+  .unit{width:268px}
+  .phone{width:268px;height:566px;background:#fff;border-radius:32px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.05), 0 8px 26px rgba(0,0,0,.08);
+    overflow:hidden;display:flex;flex-direction:column}
+  .notch{height:20px;flex:0 0 20px;display:flex;align-items:center;justify-content:center}
+  .notch i{width:54px;height:13px;background:#1A1A1A;border-radius:8px;display:block}
+  .screen{flex:1;display:flex;flex-direction:column;min-height:0;padding:0 16px 11px;
+    gap:8px}
+
+  .hd{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hd .t{font-size:18px;font-weight:650;letter-spacing:-.03em;flex:1}
+  .hd .t.sm{font-size:14px;font-weight:600;letter-spacing:-.015em}
+  .hd .m{font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+  .av{width:24px;height:24px;border-radius:50%;overflow:hidden;flex:0 0 24px;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .av img{width:22px;height:22px;object-fit:contain}
+  .back{font-size:12px;color:var(--ink3);display:flex;flex:0 0 auto}
+
+  /* 分区标题：小、次级色、字距开 */
+  .sec{font-size:10.5px;font-weight:600;color:var(--ink3);letter-spacing:.06em;
+    display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .sec span{margin-left:auto;font-size:10px;font-weight:400;letter-spacing:0}
+  .sec span.act{color:var(--o);font-weight:500}
+
+  /* 列表：白底 + 细线，不是一块块灰砖 */
+  .rows{display:flex;flex-direction:column;flex:0 0 auto}
+  .rows.fill{flex:1;min-height:0}
+  .row{display:flex;align-items:center;gap:9px;padding:7px 0;
+    border-top:1px solid var(--hair)}
+  .row:first-child{border-top:0}
+  .row.on{background:var(--o-tint);border-radius:8px;padding:7px 8px;border-top-color:transparent;
+    margin:1px -8px}
+  .row .th{width:26px;height:26px;flex:0 0 26px;display:flex;align-items:center;
+    justify-content:center}
+  .row .th img{width:26px;height:26px;object-fit:contain}
+  .row .g{flex:1;min-width:0}
+  .row .g u{text-decoration:none;font-size:11.5px;font-weight:600;display:block;
+    letter-spacing:-.005em}
+  .row .g s{text-decoration:none;font-size:9.5px;color:var(--ink3)}
+  .row .r{font-size:9.5px;color:var(--ink3);white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+
+  /* chip：细线，不填色 */
+  .chips{display:flex;gap:4px;flex-wrap:wrap}
+  .chip{font-size:9.5px;padding:2.5px 7px;border-radius:4px;color:var(--ink2);
+    box-shadow:inset 0 0 0 1px var(--hair);letter-spacing:.01em}
+  .chip.on{background:var(--o-tint);color:#9A4A1C;font-weight:600;
+    box-shadow:inset 0 0 0 1px var(--o-line)}
+  .chip.dash{color:var(--ink3);box-shadow:inset 0 0 0 1px var(--line)}
+
+  /* 按钮：矮一档、字重轻一档 */
+  .btn{height:40px;border-radius:20px;background:var(--o);color:#fff;display:flex;
+    align-items:center;justify-content:center;gap:6px;font-size:13.5px;font-weight:600;
+    flex:0 0 40px;letter-spacing:.01em}
+  .btn.q{background:none;color:var(--ink2);font-weight:500;font-size:12px;
+    box-shadow:inset 0 0 0 1px var(--line)}
+
+  .big{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+  .big img{max-width:100%;max-height:100%;object-fit:contain}
+
+  /* 器材格：细线，不填橙 */
+  .eq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;flex:0 0 auto}
+  .eq span{height:46px;border-radius:9px;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:3px;color:var(--ink2);font-size:8.5px;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .eq span i{font-size:16px;display:flex;color:var(--ink3)}
+  .eq span.on{background:var(--o-tint);color:#9A4A1C;font-weight:600;
+    box-shadow:inset 0 0 0 1px var(--o-line)}
+  .eq span.on i{color:var(--o)}
+  .eq span.new{box-shadow:inset 0 0 0 1px var(--o-line);color:var(--o)}
+  .eq span.new i{color:var(--o)}
+
+  .bar{display:flex;gap:2px;padding:2px;border-radius:18px;flex:0 0 auto;
+    box-shadow:inset 0 0 0 1px var(--hair)}
+  .bar div{flex:1;height:29px;border-radius:15px;display:flex;align-items:center;
+    justify-content:center;gap:4px;font-size:11.5px;font-weight:500;color:var(--ink3)}
+  .bar div.on{background:var(--ink);color:#fff;font-weight:600}
+
+  .banner{border-radius:9px;padding:8px 10px;font-size:10px;line-height:1.6;flex:0 0 auto}
+  .banner.warn{background:var(--warn);color:var(--warnt)}
+  .banner.ok{background:var(--ok);color:var(--okt)}
+  .banner.quiet{color:var(--ink3);padding:8px 0;font-size:9.5px}
+
+  .cap{margin:12px 0 0;font-size:11.5px;color:var(--ink2);line-height:1.65}
+  .cap b{display:block;color:var(--ink);font-size:12.5px;font-weight:600;margin-bottom:2px}
+  .cap b.i{display:inline;font-size:inherit;margin:0}
+  .cap .st{font-size:9.5px;background:var(--warn);color:var(--warnt);padding:1.5px 6px;
+    border-radius:4px;margin-left:5px;font-weight:600}
+
+  /* ---------- 表 ---------- */
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:11px;
+    overflow:hidden;font-size:12px;margin-top:9px}
+  th{text-align:left;font-size:10px;color:var(--ink3);font-weight:600;padding:9px 12px;
+    letter-spacing:.05em}
+  td{padding:9px 12px;border-top:1px solid var(--hair);vertical-align:top;line-height:1.65}
+  td.f{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;
+    color:var(--ink2)}
+
+  /* ---------- 文案对照 ---------- */
+  .copy{display:flex;gap:12px;flex-wrap:wrap}
+  .copy > div{flex:1;min-width:240px;border-radius:12px;padding:14px 16px}
+  .copy .before{background:var(--bad)}
+  .copy .after{background:var(--ok)}
+  .copy h4{margin:0 0 9px;font-size:10.5px;letter-spacing:.06em;font-weight:600}
+  .copy .before h4{color:var(--badt)}
+  .copy .after h4{color:var(--okt)}
+  .copy p{margin:0 0 8px;font-size:12.5px;line-height:1.75}
+  .copy p:last-child{margin:0}
+  .copy .before p{color:#6B2C2E}
+  .copy .after p{color:#1F4E34}
+  .copy .rz{margin:9px 0 0;font-size:11px;padding:0;background:none}
+  .copy .before .rz{color:#8A4547}
+  .copy .after .rz{color:#3C6E50}
+  .copy .rz b{font-weight:600}
+
+  /* ---------- 精细化对照 ---------- */
+  .fine{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+  .demo{width:250px}
+  .demo .box{background:#fff;border-radius:14px;padding:12px 13px}
+  .demo .lb{font-size:10px;color:var(--ink3);margin-top:8px;letter-spacing:.05em;
+    text-align:center;font-weight:600}
+  /* 旧档：粗 */
+  .coarse .row{border:0;background:#F7F7F6;border-radius:16px;padding:9px 11px;
+    margin-bottom:6px}
+  .coarse .row .th{width:32px;height:32px;flex:0 0 32px}
+  .coarse .row .th img{width:32px;height:32px}
+  .coarse .row .g u{font-size:12.5px;font-weight:650}
+  .coarse .row .g s{font-size:10.5px}
+  .coarse .sec{font-size:13px;font-weight:650;color:var(--ink);letter-spacing:0;
+    margin-bottom:8px}
+  .coarse .chip{font-size:10.5px;padding:4px 10px;border-radius:12px;
+    background:var(--surface);box-shadow:none}
+  .coarse .chip.on{background:#FFF4EE;color:#8A3E14}
+
+  .open{margin-top:40px;max-width:76ch;background:var(--warn);border-radius:12px;
+    padding:17px 19px;font-size:12.5px;color:var(--warnt)}
+  .open b{color:#4A3210;font-weight:600}
+  .open p{margin:0}
+  .open p + p{margin-top:10px}
+  @media (max-width:900px){.board{padding:34px 16px 70px}}
+</style>
+</head>
+<body>
+
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+  <g id="i-dumbbell"><path d="M4 8h16M5 5v6M3 6.2v3.6M19 5v6M21 6.2v3.6"/></g>
+  <g id="i-barbell"><path d="M2 12h20M5 8v8M7 6.5v11M17 8v8M19 6.5v11"/></g>
+  <g id="i-cable"><path d="M5 3h14M12 3v7M9 10h6v4H9zM12 14v7M9 21h6"/></g>
+  <g id="i-bench"><path d="M3 10h18M5 10v9M19 10v9M9 10V6h6v4"/></g>
+  <g id="i-tread"><path d="M3 18h18M5 18l3-9h9l2 9M9 6h4"/></g>
+  <g id="i-machine"><path d="M4 4v16M4 7h9M13 5v6M17 9v11M4 20h16"/></g>
+  <g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
+  <g id="i-pin"><path d="M12 2.4c3.3 0 6 2.6 6 5.8 0 4.2-6 13.4-6 13.4S6 12.4 6 8.2c0-3.2 2.7-5.8 6-5.8z"/><circle cx="12" cy="8.2" r="2.1"/></g>
+  <g id="i-cam"><path d="M3 8.5h4l1.6-2.6h6.8L17 8.5h4v11H3z"/><circle cx="12" cy="14" r="3.6"/></g>
+  <g id="i-users"><circle cx="9" cy="8" r="3"/><path d="M2.5 19c0-3.4 2.9-5.2 6.5-5.2s6.5 1.8 6.5 5.2M16 5.4a3 3 0 0 1 0 5.6M18 13.4c2.1.6 3.5 2 3.5 4.1"/></g>
+  <g id="i-chev"><path d="M9 4.5 16 12l-7 7.5"/></g>
+  <g id="i-check"><path d="M4 12.5l5 5L20 6.5"/></g>
+  <g id="i-flame"><path d="M12 21c3.9 0 6.5-2.5 6.5-6 0-4.5-4-6-4.5-12-3 2-8 6.5-8 12 0 3.5 2.1 6 6 6z"/></g>
+  <g id="i-list"><path d="M4 6.5h16M4 12h16M4 17.5h11"/></g>
+  <g id="i-swap"><path d="M3 7h13l-3-3M21 17H8l3 3"/></g>
+  <g id="i-x"><path d="M6 6l12 12M18 6L6 18"/></g>
+</defs></svg>
+
+<div class="board">
+
+<h1>Vance · 第二轮方案</h1>
+<p class="sub">
+  五件事：<b>一件是坏的、两件换皮、一件文案、一件要你拍板。</b>
+  这一版手机稿换成了精细档 —— 第 00 节先说清「粗」是从哪来的。
+</p>
+
+
+<!-- ============ 00 精细化 ============ -->
+<h2>00 &nbsp;/&nbsp; <b>先说「粗」从哪来</b></h2>
+<p class="lede">
+  不是字号大，是<b>每个元素都垫着一块灰底</b>。一屏叠七八块圆角灰砖，
+  再配 650 字重的标题和 16px 的圆角，整屏就显得胖。
+  精致的列表靠 1px 细线和留白，让白色占主导。
+</p>
+
+<div class="fine">
+  <div class="demo coarse">
+    <div class="box">
+      <div class="sec">计划 · 3 份</div>
+      <div class="row on">
+        <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt=""></span>
+        <span class="g"><u>推为主 · 45 分</u><s>在用 · 4 个动作</s></span></div>
+      <div class="row">
+        <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-goblet-squat.imageset/exercise-goblet-squat@2x.png" alt=""></span>
+        <span class="g"><u>腿 · 30 分</u><s>3 天前</s></span></div>
+      <div class="row">
+        <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-lat-pulldown.imageset/exercise-lat-pulldown@2x.png" alt=""></span>
+        <span class="g"><u>新手三分化</u><s>系统</s></span></div>
+      <div class="chips" style="margin-top:10px">
+        <span class="chip on">在用</span><span class="chip">4 个动作</span>
+        <span class="chip">45 分钟</span></div>
+    </div>
+    <div class="lb">之前</div>
+  </div>
+
+  <div class="demo">
+    <div class="box">
+      <div class="sec">计划<span>3 份</span></div>
+      <div class="rows" style="margin-top:6px">
+        <div class="row on">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt=""></span>
+          <span class="g"><u>推为主 · 45 分</u><s>在用 · 4 个动作</s></span></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-goblet-squat.imageset/exercise-goblet-squat@2x.png" alt=""></span>
+          <span class="g"><u>腿 · 30 分</u><s>3 天前</s></span></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-lat-pulldown.imageset/exercise-lat-pulldown@2x.png" alt=""></span>
+          <span class="g"><u>新手三分化</u><s>系统</s></span></div>
+      </div>
+      <div class="chips" style="margin-top:10px">
+        <span class="chip on">在用</span><span class="chip">4 个动作</span>
+        <span class="chip">45 分钟</span></div>
+    </div>
+    <div class="lb" style="color:var(--o)">现在</div>
+  </div>
+
+  <div style="flex:1;min-width:300px">
+    <table>
+      <tr><th style="width:28%">量</th><th style="width:22%">之前</th><th>现在</th></tr>
+      <tr><td>列表行底色</td><td>整块 <code>#F7F7F6</code></td>
+        <td><b>透明</b>，行之间 1px <code>#F0F0F1</code></td></tr>
+      <tr><td>行圆角 / 高度</td><td>16px / 50px</td><td>0 / 40px</td></tr>
+      <tr><td>行内插画</td><td>32px</td><td>26px</td></tr>
+      <tr><td>行标题</td><td>12.5px · 650</td><td>11.5px · 600</td></tr>
+      <tr><td>分区标题</td><td>13px · 650 · 主文本色</td>
+        <td>10.5px · 600 · <b>三级灰 + 字距 .06em</b></td></tr>
+      <tr><td>chip</td><td>圆角 12 · 填灰</td><td>圆角 4 · <b>1px 细线，不填</b></td></tr>
+      <tr><td>主按钮</td><td>46px · 15px</td><td>40px · 13.5px</td></tr>
+      <tr><td>tab 选中</td><td>白胶囊 + 阴影</td><td><b>深色胶囊</b>，只占一处重量</td></tr>
+      <tr><td>橙</td><td><code>#FF5A1F</code></td>
+        <td><code>#F2560F</code> 深半档，小面积时不发虚</td></tr>
+      <tr><td>手机框宽</td><td>284px</td><td>268px</td></tr>
+    </table>
+    <p class="lede" style="margin:14px 0 0">
+      一句话总结：<b>能用细线的地方不用色块，能用留白的地方不用边框，
+      字重整体降一档。</b>这三条也会写进 <code>Theme.swift</code>。
+    </p>
+  </div>
+</div>
+
+
+<!-- ============ 01 顺序 ============ -->
+<h2>01 &nbsp;/&nbsp; <b>五件事，我建议的顺序</b></h2>
+
+<div class="queue">
+  <div class="q"><span class="n">1</span><span class="t">
+    <b>「让 AI 出一份计划」是死的</b>根因找到了，一行 guard。10 分钟。</span>
+    <span class="tag now">直接做</span></div>
+  <div class="q"><span class="n">2</span><span class="t">
+    <b>「我的计划 → 计划」那一页 UI 全换</b>重构前的旧页（<code>MyPlanView</code>）。半天。</span>
+    <span class="tag now">直接做</span></div>
+  <div class="q"><span class="n">3</span><span class="t">
+    <b>抽动作的动作卡片换新</b>橙框 + 打勾列表那一套。2 小时。</span>
+    <span class="tag now">直接做</span></div>
+  <div class="q"><span class="n">4</span><span class="t">
+    <b>课的文案去 AI 味</b>不动代码，改 <code>LabCourse.swift</code> 里的字。约 60 处。</span>
+    <span class="tag copy">写字</span></div>
+  <div class="q"><span class="n">5</span><span class="t">
+    <b>共享健身房器材库</b>加后端表、接口、新交互。<b style="display:inline">卡在：健身房怎么标识。</b></span>
+    <span class="tag wait">等拍板</span></div>
+</div>
+
+
+<!-- ============ 02 AI 计划 bug ============ -->
+<h2>02 &nbsp;/&nbsp; <b>「让 AI 出一份计划」为什么点了没反应</b></h2>
+
+<div class="card">
+  <div class="why">
+    <b>根因：已经有计划的时候，这个按钮什么都不做。</b><br>
+    它调 <code>syncPlan(generateIfMissing: true)</code>，而内部生成那一支被
+    <code>!hasGeneratedPlan</code> 挡住了。屏幕上写着「1 份在用」，
+    所以条件不成立，函数静静返回。<b>没 loading、没报错、没任何反馈。</b>
+    <pre><span class="dim">// WorkoutSession.swift · syncPlan</span>
+if missing, generateIfMissing, <span class="del">!hasGeneratedPlan</span> {
+    daily.requestPlan(replacingCurrent: false)
+}</pre>
+  </div>
+
+  <div class="fix">
+    <b>修法三处：</b>
+    <pre><span class="add">// 1. 已有计划走「换一份」，没有时才走「生成」</span>
+if session.hasGeneratedPlan { session.regeneratePlan() }
+else { await session.syncPlan(generateIfMissing: true) }
+
+<span class="add">// 2. planError 现在没有任何出口 —— 生成失败等于静默失败</span>
+<span class="dim">计划区加一行错误 + 「重试」</span>
+
+<span class="add">// 3. 生成进度以前在「对话」tab 的 ChatThread 里，那个 tab 被我删了</span>
+<span class="dim">改成计划行自己显示「教练正在按你的目标出计划…」</span></pre>
+    第 3 条是我上一轮删对话 tab 带出来的回归，我的问题。
+  </div>
+
+  <p class="note" style="margin:15px 0 0">
+    顺带：按钮文案改成<b>已有计划时「换一份」、没有时「让 AI 出一份」</b>。
+    同一个按钮做两件事却只有一个名字，是它看起来坏掉的一半原因。
+  </p>
+</div>
+
+
+<!-- ============ 03 计划页 ============ -->
+<h2>03 &nbsp;/&nbsp; <b>「我的计划 → 计划」那一页</b></h2>
+<p class="lede">
+  点进去是 <code>MyPlanView</code>，重构前的旧页：连续打卡、本周训练环形图、
+  四个数字磁贴、两个幽灵按钮。<b>和现在两个 tab 的设计语言完全不是一套。</b>
+</p>
+
+<div class="shelf">
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></span>
+        <span class="t sm" style="flex:1">推为主 · 45 分钟</span>
+        <span class="back"><svg class="ic"><use href="#i-swap"/></svg></span>
+      </div>
+
+      <div class="big" style="flex:0 0 112px">
+        <img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt="">
+      </div>
+
+      <div class="chips">
+        <span class="chip on">在用</span>
+        <span class="chip">4 个动作</span>
+        <span class="chip">45 分钟</span>
+        <span class="chip">AI · 今天</span>
+      </div>
+
+      <div class="sec">动作<span>点进去看要点</span></div>
+      <div class="rows fill">
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt=""></span>
+          <span class="g"><u>哑铃卧推</u><s>哑铃 · 训练凳</s></span>
+          <span class="r">4 × 8</span></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-machine-chest-press.imageset/exercise-machine-chest-press@2x.png" alt=""></span>
+          <span class="g"><u>坐姿推胸</u><s>器械</s></span>
+          <span class="r">3 × 12</span></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-shoulder-press.imageset/exercise-dumbbell-shoulder-press@2x.png" alt=""></span>
+          <span class="g"><u>哑铃肩上推举</u><s>哑铃</s></span>
+          <span class="r">3 × 10</span></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-triceps-pressdown.imageset/exercise-triceps-pressdown@2x.png" alt=""></span>
+          <span class="g"><u>绳索下压</u><s>龙门架</s></span>
+          <span class="r">3 × 12</span></div>
+      </div>
+
+      <div class="banner ok">膝盖旧伤：这份计划避开了深蹲和跳跃。</div>
+      <div class="btn">开练</div>
+    </div></div>
+    <p class="cap"><b>计划详情 · 新</b>
+      和练中页同一个骨架：插画、chips、细线列表。<br>
+      <b class="i">四个数字磁贴、打卡环、连续打卡全删。</b></p>
+  </div>
+
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="t">我的计划</span>
+        <span class="av"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/mascot-idle.imageset/mascot-idle@2x.png" alt=""></span>
+      </div>
+
+      <div class="sec">计划<span class="act">＋ 让 AI 出一份</span></div>
+      <div class="rows">
+        <div class="row on">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt=""></span>
+          <span class="g"><u>推为主 · 45 分</u><s>在用 · 4 个动作</s></span>
+          <svg class="ic" style="font-size:10px;color:var(--ink3)"><use href="#i-chev"/></svg></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-goblet-squat.imageset/exercise-goblet-squat@2x.png" alt=""></span>
+          <span class="g"><u>腿 · 30 分</u><s>3 天前 · 你改过 2 次</s></span>
+          <svg class="ic" style="font-size:10px;color:var(--ink3)"><use href="#i-chev"/></svg></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-lat-pulldown.imageset/exercise-lat-pulldown@2x.png" alt=""></span>
+          <span class="g"><u>新手三分化</u><s>系统 · 一周 3 次</s></span>
+          <svg class="ic" style="font-size:10px;color:var(--ink3)"><use href="#i-chev"/></svg></div>
+      </div>
+
+      <div class="banner warn">
+        上次生成失败：教练服务没连上。<b>重试</b>
+      </div>
+
+      <div class="sec">课<span>0 / 3</span></div>
+      <div class="rows">
+        <div class="row on">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/mascot-point.imageset/mascot-point@2x.png" alt=""></span>
+          <span class="g"><u>先去哪个区</u><s>12 分钟 · 到店做</s></span>
+          <svg class="ic" style="font-size:10px;color:var(--ink3)"><use href="#i-chev"/></svg></div>
+      </div>
+
+      <div class="sec">历史训练<span>本周 3 次</span></div>
+      <div class="rows fill">
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt=""></span>
+          <span class="g"><u>推为主 · 4 个动作</u><s>今天 · 45 分</s></span>
+          <span class="r">100%</span></div>
+        <div class="row">
+          <span class="th"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-leg-press.imageset/exercise-leg-press@2x.png" alt=""></span>
+          <span class="g"><u>腿 · 3 个动作</u><s>3 天前 · 30 分</s></span>
+          <span class="r">80%</span></div>
+      </div>
+
+      <div class="bar">
+        <div><svg class="ic"><use href="#i-flame"/></svg>今天</div>
+        <div class="on"><svg class="ic"><use href="#i-list"/></svg>我的计划</div>
+      </div>
+    </div></div>
+    <p class="cap"><b>我的计划 tab · 改动</b>
+      计划变成能存多份的列表。<b class="i">生成失败显示在这里</b>，带重试 —— 02 那个 bug 的出口。<br>
+      课从三格图标改成细线行，因为要写得下「到店做 / 12 分钟」。</p>
+  </div>
+</div>
+
+
+<!-- ============ 04 抽卡 ============ -->
+<h2>04 &nbsp;/&nbsp; <b>抽动作的卡片</b></h2>
+<p class="lede">
+  现在是：橙色粗框 + 左上「力量」+ 右上「入门」+ 插画 + 名字 + 灰字 + 两行黑色打勾。
+  <b>违反了我们定的三条规则</b> —— 橙框、框里套框、打勾当装饰。
+</p>
+
+<div class="shelf">
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></span>
+        <span class="t sm" style="flex:1">抽卡复习</span>
+        <span class="m">还差 1 个</span>
+      </div>
+
+      <div class="chips">
+        <span class="chip on">哑铃卧推</span>
+        <span class="chip on">坐姿推胸</span>
+        <span class="chip dash">＋</span>
+      </div>
+
+      <div class="big">
+        <img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-shoulder-press.imageset/exercise-dumbbell-shoulder-press@2x.png" alt="">
+      </div>
+
+      <div>
+        <div style="font-size:19px;font-weight:650;letter-spacing:-.03em">哑铃肩上推举</div>
+        <div style="font-size:10.5px;color:var(--ink2);margin-top:1px">
+          肩 · 哑铃 · 3 × 8–12</div>
+      </div>
+
+      <div class="banner quiet">上滑加入 &nbsp;·&nbsp; 下滑换一个</div>
+
+      <div style="display:flex;gap:7px;flex:0 0 auto">
+        <div class="btn q" style="flex:1;height:40px;border-radius:20px">换一个</div>
+        <div class="btn" style="flex:1.4">加入</div>
+      </div>
+    </div></div>
+    <p class="cap"><b>抽卡 · 新</b>
+      插画占屏幕中段，没有卡片框。已选的变成顶部 chips。<br>
+      <b class="i">「还差 1 个」直接写出来</b>，不用「2 / 3–6」这种要算的写法。</p>
+  </div>
+
+  <div class="unit" style="width:500px">
+    <div class="card" style="margin:0">
+      <h3>删掉的四样，和为什么</h3>
+      <table>
+        <tr><th style="width:32%">现在有</th><th>为什么删</th></tr>
+        <tr><td>橙色 1.5pt 粗边框</td>
+          <td>整屏只允许一处纯橙，那一处是底部主按钮</td></tr>
+        <tr><td>「力量」「入门」标签</td>
+          <td>抽到的动作已按场地和伤病筛过，这两个标签不会让你改主意</td></tr>
+        <tr><td>两行黑色 ✓ 要点</td>
+          <td>打勾的语义是「已完成」，这里是「要点」。加入后在练中页看</td></tr>
+        <tr><td>「今天的流程 2 / 3–6」</td>
+          <td>要在脑子里算还差几个。直接写「还差 1 个」</td></tr>
+      </table>
+      <p class="note" style="margin:15px 0 0">
+        保留上滑 / 下滑手势和两个按钮。手势是这个功能好玩的地方，按钮是给不知道能滑的人的。
+        <b>「加入」比「换一个」宽 1.4 倍</b>——两个等宽按钮等于没有主次。
+      </p>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============ 05 课文案 ============ -->
+<h2>05 &nbsp;/&nbsp; <b>课的 AI 味</b></h2>
+<p class="lede">
+  我读了 <code>LabCourse.swift</code> 里的原文。AI 味不在用词，在<b>三个结构习惯</b>：
+  排比三件套、抽象主语、把动作写成抽象名词。举两段真的。
+</p>
+
+<div class="card">
+  <h3>第 2 课 · 「先走一圈，不急着训练」</h3>
+  <div class="copy">
+    <div class="before">
+      <h4>现在（仓库原文）</h4>
+      <p>找到有氧区、固定器械区、自由重量区和开放训练区，再记住出口、饮水处和工作人员在哪里。区域名称不代表难度。</p>
+      <p class="rz"><b>问题：</b>一句话塞七个并列项。「区域名称不代表难度」是抽象主语——
+      谁在说这句？读者要自己翻译成「别因为在自由重量区就觉得难」。</p>
+    </div>
+    <div class="after">
+      <h4>改后</h4>
+      <p>先别碰器械，走一圈。</p>
+      <p>你要找到四个地方：跑步机在哪、固定器械在哪、哑铃架在哪、有没有空地能铺垫子。</p>
+      <p>顺手记住饮水机和工作人员。第一次找不到东西，问人比自己转圈快。</p>
+      <p>自由重量区不等于难。那里只是器械不带轨道。</p>
+      <p class="rz"><b>改了什么：</b>七个并列拆成四个具体的「在哪」。抽象判断换成一句人话加一句原因。
+      加了「问人比转圈快」——这是课该给的东西，原文没有。</p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>第 1 课 · 「同一句『我想健身』，可能指向不同结果」</h3>
+  <div class="copy">
+    <div class="before">
+      <h4>现在</h4>
+      <p>同一句「我想健身」，可能指向不同结果。</p>
+      <p class="rz"><b>问题：</b>教科书标题。「指向不同结果」是名词化——把「你想要的东西不一样」
+      写成这样，字变少了，理解成本变高了。装饰性引号也是 AI 味标志。</p>
+    </div>
+    <div class="after">
+      <h4>改后</h4>
+      <p>你说想健身，可是想变成什么样？</p>
+      <p class="rz"><b>改了什么：</b>陈述句改成问句，因为下一步就是让你选。去掉引号和「指向」。
+      <b>课的标题应该是它要问你的那个问题。</b></p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>三条改写规则，按这个过一遍全部 7 课</h3>
+  <div class="cols">
+    <div class="col on"><h4>1 &nbsp;拆排比</h4>
+      <ul><li>一句话超过三个并列项就拆行</li>
+      <li><b>并列项要同类</b>：四个「在哪」可以并列，「区域 + 出口 + 饮水处 + 工作人员」不能</li></ul></div>
+    <div class="col on"><h4>2 &nbsp;还原名词化</h4>
+      <ul><li>「指向不同结果」→「想要的东西不一样」</li>
+      <li>「进行调整」→「改」，「保持稳定」→「别晃」</li></ul></div>
+    <div class="col on"><h4>3 &nbsp;抽象主语换成你</h4>
+      <ul><li>「区域名称不代表难度」→「自由重量区不等于难」</li>
+      <li>「核心不会只在卷腹时工作」→「不做卷腹，核心也在用力」</li></ul></div>
+  </div>
+  <p class="note" style="margin:15px 0 0">
+    不改的：所有选项、到店任务、具体数字。那些是课的内容，改文风不该动内容。
+    约 <b>60 处文案</b>，全在 <code>LabCourse.swift</code>，不动一行逻辑。
+  </p>
+</div>
+
+
+<!-- ============ 06 共享器材库 ============ -->
+<h2>06 &nbsp;/&nbsp; <b>共享健身房器材库</b> &nbsp;·&nbsp; 要你先拍板</h2>
+<p class="lede">
+  现在识别出的器材写进 <code>memories</code> 表，<code>category='equipment'</code>，
+  <b>绑在 user_id 上</b>。要变成所有人可见，得先有「健身房」这个东西 ——
+  而 <b>app 现在完全没有地点概念，也没有定位权限</b>。这是唯一的卡点。
+</p>
+
+<div class="card">
+  <h3>卡点：一家健身房怎么被认出是同一家？</h3>
+  <p class="note">没有这个答案，「共享」就没有共享的单位。三个办法，代价差很多。</p>
+  <div class="cols">
+    <div class="col">
+      <h4>A &nbsp;用户自己搜 / 建名字<span class="badge no">最简单</span></h4>
+      <ul>
+        <li>第一次拍照后输入或从已有列表搜「Pure Fitness 静安寺」</li>
+        <li><b>零权限、零外部依赖</b>，今天就能做</li>
+        <li>代价：同一家会被打出好几个名字，要去重</li>
+      </ul>
+    </div>
+    <div class="col on">
+      <h4>B &nbsp;定位 + 名字<span class="badge pick">建议</span></h4>
+      <ul>
+        <li>存 GPS 坐标 + 用户填的名字。<b>100 米内算同一家</b>，自动合并</li>
+        <li>下次到店不用选，直接认出来</li>
+        <li>要加 CoreLocation 和「使用期间」定位权限</li>
+        <li><b>只存健身房坐标，不存你的轨迹</b></li>
+      </ul>
+    </div>
+    <div class="col">
+      <h4>C &nbsp;接地图 POI<span class="badge no">最重</span></h4>
+      <ul>
+        <li>高德 / 腾讯地图搜附近，用 POI id 当主键</li>
+        <li>名字天然统一，不用去重</li>
+        <li>要申请 key、付费、过审。<b>为一个还没验证的功能，太重</b></li>
+      </ul>
+    </div>
+  </div>
+  <p class="note" style="margin:15px 0 0">
+    <b>我建议 B，但分两步：</b>先做 A（跑通共享、验证有没有人愿意贡献），
+    数据攒起来再加定位自动匹配。<b>A 的数据能直接升级成 B</b>，加一列坐标就行。
+  </p>
+</div>
+
+<div class="card">
+  <h3>数据模型 · 两张新表</h3>
+  <p class="note">
+    <code>memories</code> 不动。它回答「教练该记住你什么」，新表回答「这家店有什么」，
+    两个问题不该挤在一张表里。
+  </p>
+  <pre><span class="add">CREATE TABLE gyms (</span>
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,          <span class="dim">-- 用户填的</span>
+    lat         REAL,                   <span class="dim">-- B 阶段才填</span>
+    lng         REAL,
+    created_by  TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
+<span class="add">CREATE TABLE gym_equipment (</span>
+    gym_id        TEXT NOT NULL REFERENCES gyms(id),
+    name          TEXT NOT NULL,
+    confirm_count INTEGER NOT NULL DEFAULT 1,   <span class="dim">-- 几个人确认过</span>
+    dispute_count INTEGER NOT NULL DEFAULT 0,   <span class="dim">-- 几个人说没有</span>
+    first_seen_by TEXT NOT NULL,
+    updated_at    TEXT NOT NULL,
+    PRIMARY KEY (gym_id, name)
+);</pre>
+  <p class="note" style="margin:13px 0 0">
+    <b>众包数据一定会错，所以用计数而不是布尔。</b>
+    <code>confirm_count ≥ 2</code> 才当成「这家有」；有人说没有就 <code>dispute_count + 1</code>，
+    争议大于确认就降级成「待确认」。比让第一个人说了算靠谱，也比人工审核便宜。
+  </p>
+
+  <table>
+    <tr><th style="width:30%">新接口</th><th>做什么</th></tr>
+    <tr><td class="f">GET /gyms?near=lat,lng<br>GET /gyms?q=名字</td>
+      <td>找健身房。A 阶段只用 <code>q</code></td></tr>
+    <tr><td class="f">POST /gyms</td><td>建一家新的，返回 id</td></tr>
+    <tr><td class="f">GET /gyms/:id/equipment</td>
+      <td>这家店的器材，带确认数。<b>这是「所有人都能看」的那个接口</b></td></tr>
+    <tr><td class="f">POST /gyms/:id/equipment</td>
+      <td>提交识别到的，已存在就 <code>confirm_count + 1</code></td></tr>
+    <tr><td class="f">POST /gyms/:id/equipment/dispute</td><td>报「这个没有了」</td></tr>
+  </table>
+
+  <p class="note" style="margin:13px 0 0">
+    <b>照片不共享，只共享器材名字。</b>照片里有别人的脸和店内样貌，那是别人的东西。
+    识别完就扔，只留文本。
+  </p>
+</div>
+
+<h3 style="font-size:14px;font-weight:600;margin:30px 0 14px">交互 · 四屏</h3>
+
+<div class="shelf">
+
+  <!-- 屏 1 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="t">今天</span>
+        <span class="av"><img class="art" src="../FitnessCoach/Resources/Assets.xcassets/mascot-idle.imageset/mascot-idle@2x.png" alt=""></span>
+      </div>
+
+      <div class="row on" style="margin:0">
+        <span class="th" style="color:var(--o)"><svg class="ic" style="font-size:16px"><use href="#i-pin"/></svg></span>
+        <span class="g"><u>Pure Fitness 静安寺</u><s>12 件器材 · 8 个人在练</s></span>
+        <span class="th" style="background:var(--o);border-radius:50%;color:#fff;width:24px;height:24px;flex:0 0 24px">
+          <svg class="ic" style="font-size:13px"><use href="#i-cam"/></svg></span>
+      </div>
+
+      <div class="banner ok">
+        这家店的器材是大家一起补的。你拍一张，别人也能用。
+      </div>
+
+      <div class="sec">这家有什么<span class="act">全部 12 件 ›</span></div>
+      <div class="eq">
+        <span class="on"><i><svg class="ic"><use href="#i-barbell"/></svg></i>史密斯架</span>
+        <span class="on"><i><svg class="ic"><use href="#i-dumbbell"/></svg></i>哑铃 2–40</span>
+        <span class="on"><i><svg class="ic"><use href="#i-cable"/></svg></i>龙门架</span>
+        <span class="on"><i><svg class="ic"><use href="#i-bench"/></svg></i>训练凳</span>
+        <span class="on"><i><svg class="ic"><use href="#i-machine"/></svg></i>腿举机</span>
+        <span class="new"><i><svg class="ic"><use href="#i-plus"/></svg></i>补一件</span>
+      </div>
+
+      <div class="sec">动作推荐<span class="act">换一批</span></div>
+      <div class="big">
+        <img class="art" src="../FitnessCoach/Resources/Assets.xcassets/exercise-dumbbell-bench-press.imageset/exercise-dumbbell-bench-press@2x.png" alt="">
+      </div>
+
+      <div class="btn">开练</div>
+      <div class="bar">
+        <div class="on"><svg class="ic"><use href="#i-flame"/></svg>今天</div>
+        <div><svg class="ic"><use href="#i-list"/></svg>我的计划</div>
+      </div>
+    </div></div>
+    <p class="cap"><b>屏 1 · 到了一家有记录的店</b>
+      「8 个人在练」是共享唯一需要说出口的地方 ——
+      <b class="i">它解释了为什么器材列表比你自己拍的全</b>。不用弹窗、不用说明页。</p>
+  </div>
+
+  <!-- 屏 2 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></span>
+        <span class="t sm" style="flex:1">你在哪家</span>
+      </div>
+
+      <div class="row" style="box-shadow:inset 0 0 0 1px var(--line);border-radius:8px;
+        padding:7px 9px;border-top:0;margin:0">
+        <span class="th" style="color:var(--ink3);width:20px;flex:0 0 20px">
+          <svg class="ic" style="font-size:13px"><use href="#i-pin"/></svg></span>
+        <span class="g"><u style="color:var(--ink3);font-weight:400">搜健身房名字</u></span>
+      </div>
+
+      <div class="sec">附近<span>按定位</span></div>
+      <div class="rows">
+        <div class="row on">
+          <span class="th" style="color:var(--o)"><svg class="ic" style="font-size:15px"><use href="#i-pin"/></svg></span>
+          <span class="g"><u>Pure Fitness 静安寺</u><s>120 米 · 12 件器材</s></span>
+          <svg class="ic" style="font-size:11px;color:var(--o)"><use href="#i-check"/></svg></div>
+        <div class="row">
+          <span class="th" style="color:var(--ink3)"><svg class="ic" style="font-size:15px"><use href="#i-pin"/></svg></span>
+          <span class="g"><u>乐刻 · 愚园路</u><s>400 米 · 9 件器材</s></span></div>
+        <div class="row">
+          <span class="th" style="color:var(--ink3)"><svg class="ic" style="font-size:15px"><use href="#i-pin"/></svg></span>
+          <span class="g"><u>小区健身房</u><s>800 米 · 4 件器材</s></span></div>
+      </div>
+
+      <div class="sec">找不到？</div>
+      <div class="row" style="box-shadow:inset 0 0 0 1px var(--o-line);border-radius:8px;
+        padding:7px 9px;border-top:0;margin:0">
+        <span class="th" style="color:var(--o);width:20px;flex:0 0 20px">
+          <svg class="ic" style="font-size:13px"><use href="#i-plus"/></svg></span>
+        <span class="g"><u style="color:var(--o)">新建一家</u><s>你会是第一个贡献的人</s></span></div>
+
+      <div class="banner quiet" style="margin-top:auto">
+        只在你拍照的时候读一次定位，用来找附近的店。不记录你去过哪。
+      </div>
+    </div></div>
+    <p class="cap"><b>屏 2 · 选店</b><span class="st">B 阶段</span>
+      A 阶段这屏只有搜索框 + 新建，<b class="i">「附近」要定位才有</b>。<br>
+      底部那句是权限说明 —— 写在用得到它的地方，不塞进设置页。</p>
+  </div>
+
+  <!-- 屏 3 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></span>
+        <span class="t sm" style="flex:1">认出来了</span>
+        <span class="m">重拍</span>
+      </div>
+
+      <div class="banner ok">
+        新认出 <b>2 件</b>，这家店原本记了 10 件。存下来大家都能看到。
+      </div>
+
+      <div class="sec">新的</div>
+      <div class="eq">
+        <span class="on"><i><svg class="ic"><use href="#i-machine"/></svg></i>划船机</span>
+        <span class="on"><i><svg class="ic"><use href="#i-tread"/></svg></i>椭圆机</span>
+        <span class="new"><i><svg class="ic"><use href="#i-plus"/></svg></i>手动补</span>
+      </div>
+
+      <div class="sec">已有记录<span>确认过就跳过</span></div>
+      <div class="eq">
+        <span><i><svg class="ic"><use href="#i-barbell"/></svg></i>史密斯架 ×4</span>
+        <span><i><svg class="ic"><use href="#i-dumbbell"/></svg></i>哑铃 ×6</span>
+        <span><i><svg class="ic"><use href="#i-cable"/></svg></i>龙门架 ×3</span>
+      </div>
+
+      <div class="sec">没看清 · 点一下确认</div>
+      <div class="chips">
+        <span class="chip dash">倒蹬机</span>
+        <span class="chip dash">蝴蝶机</span>
+      </div>
+
+      <div class="banner quiet" style="margin-top:auto">
+        照片识别完就删掉，只存器材名字。
+      </div>
+      <div class="btn">存进这家店</div>
+    </div></div>
+    <p class="cap"><b>屏 3 · 识别结果</b>
+      <b class="i">把「新的」和「已有的」分开，是这屏唯一重要的设计。</b>
+      「×4」是确认人数 —— 看到别人也确认过，你就知道这条可信。</p>
+  </div>
+
+  <!-- 屏 4 -->
+  <div class="unit">
+    <div class="phone"><div class="notch"><i></i></div><div class="screen">
+      <div class="hd">
+        <span class="back"><svg class="ic" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></span>
+        <span class="t sm" style="flex:1">Pure Fitness 静安寺</span>
+      </div>
+
+      <div class="chips">
+        <span class="chip on">12 件器材</span>
+        <span class="chip">8 人贡献</span>
+        <span class="chip">今天更新</span>
+      </div>
+
+      <div class="sec">器材<span>×N = 几个人确认过</span></div>
+      <div class="rows fill">
+        <div class="row"><span class="th" style="color:var(--o)">
+          <svg class="ic" style="font-size:15px"><use href="#i-barbell"/></svg></span>
+          <span class="g"><u>史密斯架</u><s>能做 6 个动作</s></span>
+          <span class="r">×4</span></div>
+        <div class="row"><span class="th" style="color:var(--o)">
+          <svg class="ic" style="font-size:15px"><use href="#i-dumbbell"/></svg></span>
+          <span class="g"><u>哑铃 2–40kg</u><s>能做 14 个动作</s></span>
+          <span class="r">×6</span></div>
+        <div class="row"><span class="th" style="color:var(--o)">
+          <svg class="ic" style="font-size:15px"><use href="#i-cable"/></svg></span>
+          <span class="g"><u>龙门架</u><s>能做 5 个动作</s></span>
+          <span class="r">×3</span></div>
+        <div class="row"><span class="th" style="color:var(--o)">
+          <svg class="ic" style="font-size:15px"><use href="#i-bench"/></svg></span>
+          <span class="g"><u>可调训练凳</u><s>能做 8 个动作</s></span>
+          <span class="r">×5</span></div>
+        <div class="row" style="opacity:.5">
+          <span class="th" style="color:var(--ink3)">
+          <svg class="ic" style="font-size:15px"><use href="#i-tread"/></svg></span>
+          <span class="g"><u>跑步机</u><s>待确认 · 1 人说有、2 人说没有</s></span>
+          <span class="r">?</span></div>
+      </div>
+
+      <div class="banner quiet">器材不对？长按那一行报「这里没有」。</div>
+      <div class="btn q"><svg class="ic"><use href="#i-cam"/></svg>拍一张补充</div>
+    </div></div>
+    <p class="cap"><b>屏 4 · 这家店有什么</b>
+      「能做 6 个动作」把器材翻译成对你的意义 —— 有动作库才能做的事。<br>
+      <b class="i">争议的那条降级成灰色并写出票数</b>，不藏也不当真。</p>
+  </div>
+
+</div>
+
+
+<div class="open">
+  <p><b>一件要你定：健身房怎么标识。</b>我建议
+  <b>先做 A（搜 / 建名字），数据能直接升级成 B（加定位）</b>。
+  你如果想一次做到 B，我就一起加 CoreLocation 和权限说明 —— 多半天。</p>
+  <p><b>顺序确认：</b>打算按 <b>02 → 03 → 04 → 05 → 06</b> 做，
+  前三件今天就能装到你手机上，课文案和共享库各一天。想换顺序直接说。</p>
+  <p><b>还有一件要提醒：</b>共享库一上线，用户提交的器材名就是公开内容。
+  所以我不共享照片、不存轨迹、只共享文本。<b>这是我按最保守做的选择</b>，
+  你要是想共享照片，那要另外做一套审核，我们再聊。</p>
+</div>
+
+</div>
+</body>
+</html>
