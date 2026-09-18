@@ -539,11 +539,11 @@ private struct ExerciseFocus<Accessory: View>: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(kicker)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(Theme.rowMeta.weight(.semibold))
                     .foregroundStyle(Theme.primary)
 
                 Text(name)
-                    .font(.system(size: compact ? 20 : 25, weight: .bold))
+                    .font(compact ? Theme.navTitle : Font.title2.weight(.bold))
                     .foregroundStyle(Theme.mainText)
 
                 HStack(spacing: 6) {
@@ -564,7 +564,7 @@ private struct ExerciseFocus<Accessory: View>: View {
             }
 
             Text(setProgress)
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.body.weight(.semibold))
                 .foregroundStyle(Theme.mainText)
                 .monospacedDigit()
                 .contentTransition(.numericText())
@@ -597,9 +597,14 @@ private struct ExerciseFocus<Accessory: View>: View {
     @ViewBuilder
     private var artwork: some View {
         if let definition = ExerciseCatalog.exercise(id: exercise.id) {
-            ExerciseArtwork(exercise: definition, size: compact ? 92 : 210)
+            // 132 rather than 92 once the coach is talking. This page has no
+            // scroll view, so the compact size is a hard constraint — at 210
+            // the content overflowed and covered the input bar, which left the
+            // send button drawn on screen and not hittable. 132 is as much as
+            // fits.
+            ExerciseArtwork(exercise: definition, size: compact ? 132 : 210)
         } else {
-            Mascot(pose: .dumbbell, size: compact ? 76 : 170)
+            Mascot(pose: .dumbbell, size: compact ? 110 : 170)
         }
     }
 }

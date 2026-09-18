@@ -122,10 +122,11 @@ struct FineList<Content: View>: View {
         VStack(spacing: 0) {
             content
         }
-        .background(
-            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .fill(Theme.surface)
-        )
+        .background(Theme.surface)
+        // Clipped by the container rather than rounded per row: a selected
+        // row's tint used to square off the group's top corner, because the
+        // fill had its own smaller radius inside the card's.
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 }
 
@@ -185,10 +186,7 @@ struct FineRow<Leading: View, Trailing: View>: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
             .frame(minHeight: Theme.rowMinHeight)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(selected ? Theme.lightOrange : .clear)
-            )
+            .background(selected ? Theme.lightOrange : .clear)
         }
         // Without this the hit area of a row inside a Button grew past the
         // row's own bounds, so tapping the first row in a list could fire the
