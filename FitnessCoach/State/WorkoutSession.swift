@@ -76,6 +76,52 @@ final class WorkoutSession {
         weightOverrides[currentExercise.id] ?? currentExercise.weight
     }
 
+    /// What the current movement weighed last time, if it was ever recorded.
+    ///
+    /// Stored rather than computed: this is a SwiftData fetch, and as a
+    /// computed property SwiftUI re-ran it on every body evaluation — on a
+    /// screen that re-renders once a second while the rest timer counts down.
+    /// It only changes when the movement does, so it is refreshed there.
+    private(set) var lastWeightForCurrentExercise: WeightHistory?
+
+    private func refreshLastWeight() {
+        guard !exercises.isEmpty else {
+            lastWeightForCurrentExercise = nil
+            return
+        }
+        lastWeightForCurrentExercise = store.lastWeight(
+            forExerciseID: currentExercise.id,
+            excluding: record?.id
+        )
+    }
+
+    /// True once this session knows what the user is lifting — either the plan
+    /// said so, the coach adjusted it, or the user typed it in.
+    ///
+    /// Until it is true every logged set carries `weight = nil`, which is what
+    /// made history unable to say anything except "you trained".
+    var knowsCurrentWeight: Bool { currentWeight != nil }
+
+    /// The number the weight picker opens on: what the user is already using,
+    /// else last time's, else a neutral starting point.
+    var weightPickerSeed: Double {
+        currentWeight ?? lastWeightForCurrentExercise?.weight ?? 10
+    }
+
+    /// Sets the working weight for the current movement.
+    ///
+    /// One confirmation per movement per session, not per set: every set logged
+    /// afterwards carries it. Asking again each set would make the honest path
+    /// the expensive one.
+    func setCurrentWeight(_ kg: Double) {
+        guard kg > 0, kg < 500 else { return }
+        weightOverrides[currentExercise.id] = kg
+    }
+
+    func clearCurrentWeight() {
+        weightOverrides[currentExercise.id] = nil
+    }
+
     var plannedSetCount: Int {
         exercises.reduce(0) { $0 + $1.sets }
     }
@@ -375,6 +421,7 @@ final class WorkoutSession {
         completedSets = []
         weightOverrides = [:]
         swappedExercises = [:]
+        refreshLastWeight()
         return true
     }
 
@@ -431,6 +478,26 @@ final class WorkoutSession {
         guard api != nil, phase == .planning, !isPlanLoading else { return }
         fetchError = nil
         daily.requestPlan(replacingCurrent: true)
+    }
+
+    /// What the 让 AI 出一份 / 换一份 button calls.
+    ///
+    /// It used to call `syncPlan(generateIfMissing: true)`, whose generate
+    /// branch is guarded by `!hasGeneratedPlan` — so once a plan existed the
+    /// tap did nothing at all: no spinner, no error, no new plan. Asking for a
+    /// plan when you already have one means "give me a different one", which
+    /// is what `regeneratePlan` is for.
+    func requestPlanFromCoach() async {
+        guard phase == .planning, !isPlanLoading else { return }
+        guard api != nil else {
+            fetchError = "教练服务未配置，暂时无法生成真实计划。"
+            return
+        }
+        if hasGeneratedPlan {
+            regeneratePlan()
+        } else {
+            await syncPlan(generateIfMissing: true)
+        }
     }
 
     @discardableResult
@@ -615,7 +682,13 @@ final class WorkoutSession {
                 plannedSets: exercise.sets,
                 reps: exercise.reps,
                 sideBased: exercise.sideBased,
-                weight: logged.last?.weight ?? exercise.weight
+                weight: logged.last?.weight ?? weightOverrides[exercise.id] ?? exercise.weight,
+                // Excludes this session, so the comparison is against the last
+                // other time rather than against the set just logged.
+                previousWeight: store.lastWeight(
+                    forExerciseID: exercise.id,
+                    excluding: record?.id
+                )?.weight
             )
         }
     }
@@ -636,6 +709,7 @@ final class WorkoutSession {
     // MARK: - Strength flow
 
     func enterStrength() {
+        refreshLastWeight()
         guard canStartWorkout else { return }
         if phase == .planning {
             phase = .strengthActive
@@ -710,6 +784,7 @@ final class WorkoutSession {
 
         if currentSet >= currentExercise.sets {
             exerciseIndex += 1
+            refreshLastWeight()
             currentSet = 1
             announceCurrentExercise()
         } else {
@@ -817,6 +892,7 @@ final class WorkoutSession {
         kneeReported = false
         adjustmentCount = 0
         record = nil
+        lastWeightForCurrentExercise = nil
         startedAt = .now
         if let cached = PlanCache.loadForToday(), let cachedPlan = cached.asPlan {
             plan = cachedPlan
@@ -871,10 +947,29 @@ struct ExerciseOutcome: Identifiable, Hashable {
     let reps: String
     let sideBased: Bool
     let weight: Double?
+    /// What this movement weighed the last other time it was logged. The review
+    /// exists to say "you added 2kg", and it cannot without this.
+    var previousWeight: Double?
     var unit = "组"
 
     var isComplete: Bool { doneSets >= plannedSets }
     var isUntouched: Bool { doneSets == 0 }
+
+    /// "12kg ↑2" — nil when there is no weight, or nothing to compare against.
+    var weightLabel: String? {
+        guard let weight, weight > 0 else { return nil }
+        let load = Format.kg(weight)
+        guard let previousWeight, previousWeight > 0 else { return load }
+        let delta = weight - previousWeight
+        if abs(delta) < 0.5 { return "\(load) —" }
+        let arrow = delta > 0 ? "↑" : "↓"
+        return "\(load) \(arrow)\(Format.kg(abs(delta)))"
+    }
+
+    var addedWeight: Bool {
+        guard let weight, let previousWeight else { return false }
+        return weight - previousWeight >= 0.5
+    }
 
     var detail: String {
         if unit == "分钟" {

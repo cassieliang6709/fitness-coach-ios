@@ -139,6 +139,26 @@ final class SessionRecord {
     }
 }
 
+/// What the user lifted last time, and when.
+struct WeightHistory: Hashable {
+    let weight: Double
+    let reps: String
+    let at: Date
+
+    /// "上次 12kg" — the phrase this whole feature exists to be able to say.
+    var label: String { "上次 \(Format.kg(weight))" }
+
+    var relativeDay: String {
+        let days = Calendar.current.dateComponents([.day], from: at, to: .now).day ?? 0
+        switch days {
+        case ..<1: return "今天"
+        case 1: return "昨天"
+        case 2...13: return "\(days) 天前"
+        default: return at.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits))
+        }
+    }
+}
+
 /// One completed set. The unit of truth for "what did the user actually do".
 @Model
 final class SetLogRecord {

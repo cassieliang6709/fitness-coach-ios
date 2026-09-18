@@ -33,11 +33,25 @@ struct ReviewSummary: View {
                             .font(.system(size: 14))
                             .foregroundStyle(statusTint(for: outcome))
 
-                        Text(outcome.name)
-                            .font(Theme.body)
-                            .foregroundStyle(
-                                outcome.isUntouched ? Theme.secondaryText : Theme.mainText
-                            )
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(outcome.name)
+                                .font(Theme.body)
+                                .foregroundStyle(
+                                    outcome.isUntouched ? Theme.secondaryText : Theme.mainText
+                                )
+
+                            // The weight, and whether it moved. This line is why
+                            // recording weight was worth asking for: without it
+                            // the review can only ever report a percentage.
+                            if let label = outcome.weightLabel {
+                                Text(label)
+                                    .font(Theme.rowMeta)
+                                    .foregroundStyle(
+                                        outcome.addedWeight ? Theme.success : Theme.secondaryText
+                                    )
+                                    .monospacedDigit()
+                            }
+                        }
 
                         Spacer(minLength: 8)
 

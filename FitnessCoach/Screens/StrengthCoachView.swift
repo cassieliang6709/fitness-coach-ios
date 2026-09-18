@@ -8,6 +8,8 @@ struct StrengthCoachView: View {
     @State private var confirmEnd = false
     @State private var realtime = RealtimeSession()
     @State private var realtimeDraft = ""
+    @State private var showsWeightPicker = false
+    @State private var weightDraft: Double = 10
     @AppStorage(VoiceOutput.key) private var voiceEnabled = false
 
     @ViewBuilder
@@ -155,6 +157,20 @@ struct StrengthCoachView: View {
             }
         }
         .onDisappear { realtime.disconnect() }
+        .sheet(isPresented: $showsWeightPicker) {
+            WeightPicker(
+                kg: $weightDraft,
+                previous: session.lastWeightForCurrentExercise?.weight,
+                onDone: { kg in
+                    session.setCurrentWeight(kg)
+                    showsWeightPicker = false
+                },
+                onClear: {
+                    session.clearCurrentWeight()
+                    showsWeightPicker = false
+                }
+            )
+        }
         .confirmationDialog("结束本次训练？", isPresented: $confirmEnd, titleVisibility: .visible) {
             // Sets are already logged, so ending early goes to the review and
             // reports the partial session rather than discarding it.
@@ -176,31 +192,165 @@ struct StrengthCoachView: View {
 
     @ViewBuilder
     private var accessory: some View {
-        if session.isResting {
-            RestTimer(remaining: session.restRemaining) {
-                session.skipRest()
-            }
-            .transition(.opacity)
-        } else {
-            HStack(spacing: 10) {
-                SetProgressDots(
-                    total: session.currentExercise.sets,
-                    completed: session.completedSetsForCurrentExercise
-                )
+        VStack(alignment: .leading, spacing: 10) {
+            weightRow
 
-                Spacer(minLength: 8)
+            if session.isResting {
+                RestTimer(remaining: session.restRemaining) {
+                    session.skipRest()
+                }
+                .transition(.opacity)
+            } else {
+                HStack(spacing: 10) {
+                    SetProgressDots(
+                        total: session.currentExercise.sets,
+                        completed: session.completedSetsForCurrentExercise
+                    )
 
-                if session.phase == .strengthActive {
-                    GhostButton(title: "完成这组", symbol: "checkmark") {
-                        session.completeCurrentSet()
+                    Spacer(minLength: 8)
+
+                    if session.phase == .strengthActive {
+                        GhostButton(title: "完成这组", symbol: "checkmark") {
+                            session.completeCurrentSet()
+                        }
+                    } else {
+                        Label("力量完成", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Theme.success)
                     }
-                } else {
-                    Label("力量完成", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Theme.success)
                 }
             }
         }
+    }
+
+    /// Asks for the weight once per movement, and offers last time's number as
+    /// the answer.
+    ///
+    /// Every set used to log `weight = nil` because nothing on this screen
+    /// could set one, so history could only ever say "you trained". One tap on
+    /// 就用这个 fixes that for the whole movement.
+    @ViewBuilder
+    private var weightRow: some View {
+        if let weight = session.currentWeight {
+            Button {
+                weightDraft = weight
+                showsWeightPicker = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text(Format.kg(weight))
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.mainText)
+                        .monospacedDigit()
+                    Image(systemName: "pencil")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.secondaryText)
+                    if let history = session.lastWeightForCurrentExercise {
+                        Text("· \(history.label)")
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("workout-weight-set")
+        } else if let history = session.lastWeightForCurrentExercise {
+            HStack(spacing: 8) {
+                Text("\(history.label) · \(history.relativeDay)")
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondaryText)
+
+                Button("就用这个") {
+                    session.setCurrentWeight(history.weight)
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.primary)
+                .accessibilityIdentifier("workout-weight-reuse")
+
+                Button("改") {
+                    weightDraft = session.weightPickerSeed
+                    showsWeightPicker = true
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.secondaryText)
+            }
+        } else {
+            Button {
+                weightDraft = session.weightPickerSeed
+                showsWeightPicker = true
+            } label: {
+                Label("填一下重量", systemImage: "scalemass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("workout-weight-add")
+        }
+    }
+}
+
+// MARK: - Weight picker
+
+/// Two steppers and a confirm. Deliberately not a text field: typing "12.5"
+/// with one hand and chalk on the other is worse than tapping + four times.
+struct WeightPicker: View {
+    @Binding var kg: Double
+    let previous: Double?
+    let onDone: (Double) -> Void
+    let onClear: () -> Void
+
+    private let step: Double = 2.5
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("这一组用多少")
+                .font(Theme.cardTitle)
+                .foregroundStyle(Theme.mainText)
+
+            HStack(spacing: 22) {
+                stepButton("minus") { kg = max(step, kg - step) }
+
+                VStack(spacing: 2) {
+                    Text(Format.kg(kg))
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(Theme.mainText)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    if let previous, previous > 0 {
+                        Text("上次 \(Format.kg(previous))")
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                }
+                .frame(minWidth: 120)
+
+                stepButton("plus") { kg = min(300, kg + step) }
+            }
+
+            PrimaryButton(title: "就用这个") { onDone(kg) }
+                .accessibilityIdentifier("weight-picker-done")
+
+            Button("这个动作不记重量") {
+                onClear()
+            }
+            .font(Theme.rowMeta)
+            .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(.horizontal, Theme.pagePadding)
+        .padding(.top, 26)
+        .padding(.bottom, 18)
+        .presentationDetents([.height(300)])
+    }
+
+    private func stepButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.primary)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Theme.lightOrange))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(symbol == "plus" ? "加 2.5 公斤" : "减 2.5 公斤")
     }
 }
 

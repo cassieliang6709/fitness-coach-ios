@@ -240,6 +240,34 @@ final class WorkoutStore {
         return record
     }
 
+    /// The weight the user last logged for this movement.
+    ///
+    /// `SetLogRecord.weight` has existed since the first schema and nothing
+    /// ever read it back, which is why history could say "you trained" but
+    /// never "you used 12kg last time". A number you cannot read back is a
+    /// number that was not worth typing.
+    ///
+    /// `excluding` skips the session in progress: mid-workout the useful
+    /// comparison is the last *other* time, not the set you just logged.
+    func lastWeight(forExerciseID id: String, excluding sessionID: String? = nil) -> WeightHistory? {
+        var descriptor = FetchDescriptor<SetLogRecord>(
+            predicate: #Predicate { $0.exerciseID == id },
+            sortBy: [SortDescriptor(\.completedAt, order: .reverse)]
+        )
+        // Weight is optional and the session is a relationship; neither filters
+        // cleanly inside #Predicate, so the narrowing happens here. The
+        // exerciseID predicate already keeps this to a handful of rows.
+        descriptor.fetchLimit = 60
+
+        guard let logs = try? context.fetch(descriptor) else { return nil }
+        for log in logs {
+            guard let weight = log.weight, weight > 0 else { continue }
+            if let sessionID, log.session?.id == sessionID { continue }
+            return WeightHistory(weight: weight, reps: log.reps, at: log.completedAt)
+        }
+        return nil
+    }
+
     func log(
         set setNumber: Int,
         of exercise: Exercise,

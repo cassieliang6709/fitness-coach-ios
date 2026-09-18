@@ -528,7 +528,8 @@ final class WorkoutFlowUITests: XCTestCase {
         for (index, exercise) in plan.enumerated() {
             XCTAssertTrue(
                 app.staticTexts["动作 \(index + 1) / 6"].waitForExistence(timeout: 8),
-                "expected to reach exercise \(index + 1)"
+                "expected to reach exercise \(index + 1); on screen: "
+                    + "\(app.staticTexts.allElementsBoundByIndex.map(\.label))"
             )
             XCTAssertTrue(app.staticTexts[exercise.name].exists)
 
@@ -594,6 +595,56 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["0 / 4 组 · 15 次"].exists, "臀桥 was never started")
         XCTAssertTrue(app.staticTexts["0 / 3 组 · 15 次"].exists, "小腿提踵 was never started")
         XCTAssertTrue(app.staticTexts["0 / 20 分钟"].exists, "cardio never happened")
+    }
+
+    // MARK: - Weight is recorded and read back
+
+    /// The loop the whole feature exists for: log a weight, and have the next
+    /// session tell you what it was.
+    ///
+    /// `SetLogRecord.weight` was in the schema from the start and nothing ever
+    /// read it, so history could say "you trained" but never "you used 12kg".
+    /// This walks a set, checks the review reports the weight, then starts the
+    /// same plan again and checks the coaching screen says 上次.
+    func testWeightIsLoggedAndShownNextSession() {
+        let app = launch(route: "/workout/strength")
+
+        // Session one. The demo plan prescribes 12 kg for the squat.
+        XCTAssertTrue(app.staticTexts["12 kg · 12 次"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["workout-weight-set"].exists, "the weight must be editable")
+
+        app.buttons["完成这组"].waitAndTap()
+        XCTAssertTrue(app.staticTexts["休息"].waitForExistence(timeout: 4))
+        app.buttons["跳过"].waitAndTap()
+
+        app.buttons["结束训练"].waitAndTap()
+        app.buttons["结束并查看复盘"].waitAndTap()
+
+        // The review reports the load, not just a percentage. Nothing else on
+        // that screen could have known 12 kg unless the set log carried it.
+        XCTAssertTrue(app.staticTexts["今天练到这里"].waitForExistence(timeout: 5))
+        // Waits rather than asserting immediately: the label comes off a store
+        // query for the previous weight, so it lands a beat after the page.
+        XCTAssertTrue(
+            app.staticTexts["12 kg"].waitForExistence(timeout: 5),
+            "the review should report the weight; on screen: "
+                + "\(app.staticTexts.allElementsBoundByIndex.map(\.label))"
+        )
+
+        app.buttons["完成"].waitAndTap()
+
+        // Session two, same plan.
+        openMyPlan(app)
+        app.buttons["开始今天的训练"].waitAndTap()
+        XCTAssertTrue(
+            app.staticTexts["力量陪练"].waitForExistence(timeout: 8),
+            "second session should reach the coaching screen"
+        )
+        XCTAssertTrue(
+            app.staticTexts["· 上次 12 kg"].waitForExistence(timeout: 6),
+            "the coaching screen should read last session's weight back; "
+                + "on screen: \(app.staticTexts.allElementsBoundByIndex.map(\.label))"
+        )
     }
 
     // MARK: - Memory persists across launches

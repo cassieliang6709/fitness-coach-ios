@@ -18,6 +18,15 @@ struct FitnessCoachApp: App {
         let usesDemoStore =
             arguments.contains("-uitest") || arguments.contains("-onboarded")
             || arguments.contains("-demo") || usesLiveServiceFixture
+        // The throwaway store covers SwiftData, but the plan cache lives in
+        // UserDefaults, which survives both relaunches and an uninstall on the
+        // simulator. So a "fresh" UI-test run could load a plan a previous run
+        // had generated — which is exactly what made the weight round-trip
+        // test see a different set of exercises in its second session.
+        if arguments.contains("-uitest") {
+            PlanCache.clear()
+        }
+
         let container = WorkoutStore.makeContainer(inMemory: usesDemoStore)
         let store = WorkoutStore(context: container.mainContext)
 
