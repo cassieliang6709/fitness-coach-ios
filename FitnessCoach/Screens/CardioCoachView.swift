@@ -13,7 +13,7 @@ struct CardioCoachView: View {
     var body: some View {
         MobileAppShell {
             PageHeader(
-                title: "有氧陪练",
+                title: "训练中",
                 style: .navBar,
                 onBack: { confirmEnd = true }
             ) {
@@ -103,7 +103,7 @@ struct CardioCoachView: View {
         Group {
             if session.phase == .cardioComplete {
                 BottomBar {
-                    PrimaryButton(title: "有氧完成，查看复盘") {
+                    PrimaryButton(title: "练完了，看复盘") {
                         session.enterReview()
                         path.replaceLast(with: .review)
                     }

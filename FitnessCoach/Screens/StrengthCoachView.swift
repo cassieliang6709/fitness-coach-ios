@@ -35,7 +35,7 @@ struct StrengthCoachView: View {
     private var planLoadingView: some View {
         MobileAppShell {
             PageHeader(
-                title: "力量陪练",
+                title: "训练中",
                 style: .navBar,
                 onBack: { path.removeLast() }
             )
@@ -49,7 +49,7 @@ struct StrengthCoachView: View {
                 ContentUnavailableView(
                     "还没有可用计划",
                     systemImage: "list.bullet.clipboard",
-                    description: Text("先回到我的计划生成今天的训练，再进入力量陪练。")
+                    description: Text("先回到我的计划生成今天的训练，再开练。")
                 )
             }
             Spacer()
@@ -73,7 +73,7 @@ struct StrengthCoachView: View {
             // Back is 结束训练: leaving mid-workout is ending it, and saying so
             // here removes the fourth stacked row the bottom bar used to carry.
             PageHeader(
-                title: "力量陪练",
+                title: "训练中",
                 style: .navBar,
                 onBack: { confirmEnd = true }
             ) {
@@ -203,9 +203,18 @@ struct StrengthCoachView: View {
     private var pageControls: some View {
         if session.phase == .strengthComplete {
             BottomBar {
-                PrimaryButton(title: "力量部分完成，进入有氧") {
-                    session.enterCardio()
-                    path.replaceLast(with: .cardio)
+                // A workout with no cardio block goes straight to the review.
+                // It used to offer 有氧 either way and then invent one.
+                if session.hasCardio {
+                    PrimaryButton(title: "接着做有氧") {
+                        session.enterCardio()
+                        path.replaceLast(with: .cardio)
+                    }
+                } else {
+                    PrimaryButton(title: "练完了，看复盘") {
+                        session.enterReview()
+                        path.replaceLast(with: .review)
+                    }
                 }
             }
             .transition(.move(edge: .bottom).combined(with: .opacity))

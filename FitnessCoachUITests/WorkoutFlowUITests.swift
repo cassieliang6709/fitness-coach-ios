@@ -275,7 +275,7 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(redrew, "换一批 should eventually deal a different card")
 
         app.buttons["开练"].waitAndTap()
-        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["动作 1 / 4"].waitForExistence(timeout: 3))
     }
 
@@ -286,7 +286,7 @@ final class WorkoutFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["开练"].waitForExistence(timeout: 5))
         app.buttons["开练"].tap()
-        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 5))
 
         let progress = app.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH %@", "第 1 / ")
@@ -299,6 +299,42 @@ final class WorkoutFlowUITests: XCTestCase {
         )
         XCTAssertNotNil(total)
         XCTAssertTrue((1...6).contains(total ?? 0), "got \(progress.label)")
+    }
+
+    /// A drawn workout ends where it ends.
+    ///
+    /// The grid deals 力量/力量/核心/柔韧, so the plan usually has no cardio
+    /// block at all — and the strength screen used to offer 进入有氧 anyway,
+    /// landing the user in a 20-minute 跑步机快走 that `MockData` invented.
+    func testDrawnWorkoutFinishesWithoutInventingCardio() {
+        let app = launch()
+
+        XCTAssertTrue(app.buttons["开练"].waitForExistence(timeout: 5))
+        app.buttons["开练"].tap()
+        XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 5))
+
+        let done = app.buttons["练完了，看复盘"]
+        let logSet = app.buttons["完成这组"]
+        let skipRest = app.buttons["跳过"]
+
+        // 4 movements at up to 6 sets each, plus a rest screen between every
+        // pair — generous enough to finish, tight enough to fail on a loop.
+        for _ in 0..<60 where !done.exists {
+            if logSet.exists && logSet.isHittable {
+                logSet.tap()
+            } else if skipRest.exists && skipRest.isHittable {
+                skipRest.tap()
+            }
+        }
+
+        XCTAssertTrue(done.waitForExistence(timeout: 5), "the drawn workout never finished")
+        XCTAssertFalse(
+            app.staticTexts["跑步机快走"].exists,
+            "a drawn workout with no cardio movement must not be given one"
+        )
+
+        done.tap()
+        XCTAssertTrue(app.staticTexts["今天完成了"].waitForExistence(timeout: 5))
     }
 
     /// The three lessons live under 我的计划 now. The first one is open on a
@@ -364,7 +400,7 @@ final class WorkoutFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["3 / 3–6"].waitForExistence(timeout: 3))
         app.buttons["用这 3 个动作开始"].waitAndTap()
-        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 5))
     }
 
     // MARK: - Routing
@@ -388,7 +424,7 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["严肃"].exists)
 
         app.buttons["开始陪练"].tap()
-        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 3))
     }
 
     func testPlanExerciseOpensLibraryDetailAndReturnsToPlan() {
@@ -502,7 +538,7 @@ final class WorkoutFlowUITests: XCTestCase {
     }
 
     private func waitForLiveRealtime(in app: XCUIApplication) throws {
-        XCTAssertTrue(app.staticTexts["力量陪练"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["训练中"].waitForExistence(timeout: 8))
         let realtimeStatus = app.staticTexts["realtime-status"]
         XCTAssertTrue(realtimeStatus.waitForExistence(timeout: 5))
         let ready = XCTNSPredicateExpectation(
@@ -588,7 +624,7 @@ final class WorkoutFlowUITests: XCTestCase {
             }
         }
 
-        let toCardio = app.buttons["力量部分完成，进入有氧"]
+        let toCardio = app.buttons["接着做有氧"]
         XCTAssertTrue(toCardio.waitForExistence(timeout: 6))
         toCardio.tap()
 
@@ -597,7 +633,7 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已完成 0 / 20 分钟"].exists)
 
         app.buttons["完成有氧"].waitAndTap()
-        let toReview = app.buttons["有氧完成，查看复盘"]
+        let toReview = app.buttons["练完了，看复盘"]
         XCTAssertTrue(toReview.waitForExistence(timeout: 5))
         toReview.tap()
 
@@ -678,7 +714,7 @@ final class WorkoutFlowUITests: XCTestCase {
         openMyPlan(app)
         app.buttons["开始今天的训练"].waitAndTap()
         XCTAssertTrue(
-            app.staticTexts["力量陪练"].waitForExistence(timeout: 8),
+            app.staticTexts["训练中"].waitForExistence(timeout: 8),
             "second session should reach the coaching screen"
         )
         XCTAssertTrue(

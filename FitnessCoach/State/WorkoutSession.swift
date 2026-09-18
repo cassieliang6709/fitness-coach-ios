@@ -269,6 +269,15 @@ final class WorkoutSession {
         plan.sections.first { $0.kind == .cardio }
     }
 
+    /// Whether this workout has a cardio block at all.
+    ///
+    /// A drawn workout only gets one if a cardio movement was actually drawn,
+    /// and the recommendation grid draws 力量/力量/核心/柔韧 — so most of them
+    /// have none. The strength screen used to march the user into the cardio
+    /// screen regardless, where `cardioName` and `cardioTarget` fell back to
+    /// `MockData` and invented a 20-minute 跑步机快走 nobody had asked for.
+    var hasCardio: Bool { cardioSection != nil }
+
     // MARK: - Memory outcomes
 
     private(set) var kneeReported = false
