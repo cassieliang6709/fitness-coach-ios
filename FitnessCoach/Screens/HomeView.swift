@@ -942,6 +942,8 @@ private struct HomePlanTab: View {
 
             WeekStripe(stats: stats)
 
+            MuscleStripe(stats: stats)
+
             recordLine
 
             if !visibleSessions.isEmpty {

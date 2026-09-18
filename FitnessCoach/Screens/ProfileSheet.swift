@@ -28,6 +28,13 @@ struct ProfileSheet: View {
     @State private var composing = false
     @State private var draftText = ""
     @State private var draftCategory: MemoryCategory = .preference
+    /// The list shows four and offers the rest. The equipment checklist and
+    /// the lab can push this past a dozen, and a page you have to scroll to
+    /// reach the tone picker is a page nobody finishes reading.
+    @State private var showsAllMemories = false
+    @State private var showsMuted = false
+
+    private static let memoryPreviewCount = 4
 
     private var active: [MemoryRecord] { memories.filter(\.active) }
     private var muted: [MemoryRecord] { memories.filter { !$0.active } }
@@ -42,7 +49,7 @@ struct ProfileSheet: View {
                     if onOpenPlan != nil { planRow }
                     memoryList
                     if !muted.isEmpty { mutedList }
-                    AIStyleSelector(selection: $session.aiStyle)
+                    AIStyleSelector(selection: $session.aiStyle, compact: true)
                 }
                 .padding(.horizontal, Theme.pagePadding)
                 .padding(.vertical, 16)
@@ -73,34 +80,17 @@ struct ProfileSheet: View {
             onOpenPlan?()
             dismiss()
         } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "checklist")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.primary)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.lightOrange))
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("我的计划")
-                        .font(Theme.cardTitle)
-                        .foregroundStyle(Theme.mainText)
-                    Text(
-                        session.canStartWorkout
-                            ? session.plan.title
-                            : "还没有可用计划"
-                    )
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-                    .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.primary)
-            }
-            .card()
+            FineRow(
+                showsDivider: false,
+                leading: {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.primary)
+                },
+                title: "我的计划",
+                subtitle: session.canStartWorkout ? session.plan.title : "还没有可用计划",
+                trailing: { FineChevron() }
+            )
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("open-my-plan")
@@ -146,28 +136,28 @@ struct ProfileSheet: View {
         }
     }
 
+    private var visibleMemories: [MemoryRecord] {
+        showsAllMemories ? active : Array(active.prefix(Self.memoryPreviewCount))
+    }
+
     private var memoryList: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("AI 记住的事")
-                    .font(Theme.cardTitle)
-                    .foregroundStyle(Theme.mainText)
-                Spacer(minLength: 8)
-                Text("\(active.count) 条")
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { composing.toggle() }
-                } label: {
-                    Image(systemName: composing ? "xmark" : "plus")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Theme.primary)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(Theme.lightOrange))
+        VStack(alignment: .leading, spacing: 6) {
+            FineLabel(text: "AI 记住的事") {
+                HStack(spacing: 8) {
+                    FineDetail(text: "\(active.count) 条")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { composing.toggle() }
+                    } label: {
+                        Image(systemName: composing ? "xmark" : "plus")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.primary)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(Theme.lightOrange))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("add-memory")
+                    .accessibilityLabel(composing ? "取消" : "自己加一条")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("add-memory")
-                .accessibilityLabel(composing ? "取消" : "自己加一条")
             }
 
             if composing {
@@ -176,19 +166,35 @@ struct ProfileSheet: View {
 
             if active.isEmpty {
                 Text("还没有记录。训练时说一句，我就记住了。")
-                    .font(Theme.caption)
+                    .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondaryText)
             } else {
-                Text("这些会进入每一次计划和对话。记错了就关掉它。")
-                    .font(Theme.caption)
+                Text("记错了就关掉它。")
+                    .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondaryText)
+                    .padding(.bottom, 2)
 
-                VStack(spacing: 8) {
-                    ForEach(active) { record in
-                        MemoryRow(record: record, muted: false) {
+                FineList {
+                    ForEach(Array(visibleMemories.enumerated()), id: \.element.id) {
+                        index, record in
+                        MemoryRow(record: record, muted: false, showsDivider: index > 0) {
                             store?.setMemory(id: record.id, active: false)
                         }
                     }
+                }
+
+                if active.count > Self.memoryPreviewCount {
+                    Button(
+                        showsAllMemories
+                            ? "收起"
+                            : "还有 \(active.count - Self.memoryPreviewCount) 条"
+                    ) {
+                        withAnimation(.easeInOut(duration: 0.2)) { showsAllMemories.toggle() }
+                    }
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.primary)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("toggle-all-memories")
                 }
             }
         }
@@ -268,14 +274,26 @@ struct ProfileSheet: View {
         withAnimation(.easeInOut(duration: 0.2)) { composing = false }
     }
 
+    /// Closed memories start collapsed. They are here so a mistake can be
+    /// undone, not so the page can list everything the coach was ever told.
     private var mutedList: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SheetSectionTitle(title: "已关闭", detail: "\(muted.count) 条")
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { showsMuted.toggle() }
+            } label: {
+                FineLabel(text: "已关闭") {
+                    FineDetail(text: showsMuted ? "收起" : "\(muted.count) 条")
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("toggle-muted-memories")
 
-            VStack(spacing: 8) {
-                ForEach(muted) { record in
-                    MemoryRow(record: record, muted: true) {
-                        store?.setMemory(id: record.id, active: true)
+            if showsMuted {
+                FineList {
+                    ForEach(Array(muted.enumerated()), id: \.element.id) { index, record in
+                        MemoryRow(record: record, muted: true, showsDivider: index > 0) {
+                            store?.setMemory(id: record.id, active: true)
+                        }
                     }
                 }
             }
@@ -284,62 +302,45 @@ struct ProfileSheet: View {
 }
 
 /// One remembered fact, on as many lines as it takes.
+///
+/// Not a `FineRow`: that one is a fixed 44pt with a single clipped line, and
+/// the lab and the equipment checklist both write sentences. Hairline above,
+/// no border, no fill, and the text sets its own height.
 private struct MemoryRow: View {
     let record: MemoryRecord
     let muted: Bool
+    var showsDivider = true
     let toggle: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: record.category.symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(muted ? Theme.secondaryText : Theme.primary)
-                .frame(width: 18, height: 20)
-
-            Text(record.text)
-                .font(Theme.body)
-                .foregroundStyle(muted ? Theme.secondaryText : Theme.mainText)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button(action: toggle) {
-                Text(muted ? "恢复" : "关闭")
-                    .font(Theme.caption)
-                    .foregroundStyle(muted ? Theme.primary : Theme.secondaryText)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule(style: .continuous).fill(Theme.surface))
+        VStack(spacing: 0) {
+            if showsDivider {
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(height: 1)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(muted ? "恢复这条记忆" : "关闭这条记忆")
-        }
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(muted ? Theme.surface : Theme.background)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Theme.border, lineWidth: 1)
-        )
-    }
-}
 
-private struct SheetSectionTitle: View {
-    let title: String
-    var detail: String?
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: record.category.symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(muted ? Theme.border : Theme.primary)
+                    .frame(width: 16, height: 18)
 
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title)
-                .font(Theme.cardTitle)
-                .foregroundStyle(Theme.mainText)
-            Spacer(minLength: 8)
-            if let detail {
-                Text(detail)
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
+                Text(record.text)
+                    .font(Theme.rowTitle)
+                    .foregroundStyle(muted ? Theme.secondaryText : Theme.mainText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button(action: toggle) {
+                    Text(muted ? "恢复" : "关闭")
+                        .font(Theme.rowMeta)
+                        .foregroundStyle(muted ? Theme.primary : Theme.secondaryText)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(muted ? "恢复这条记忆" : "关闭这条记忆")
             }
+            .padding(.vertical, 11)
         }
     }
 }

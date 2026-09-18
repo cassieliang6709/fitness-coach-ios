@@ -73,6 +73,18 @@ enum MuscleGroup: String, CaseIterable, Identifiable, Hashable {
         .fullBody, .chest, .back, .shoulders, .arms, .core, .glutes, .quadriceps,
         .hamstrings, .cardio, .mobility,
     ]
+
+    /// Groups that carry strength volume, head to toe. `cardio` and `mobility`
+    /// are left out on purpose: a set of them is not a set of anything a
+    /// weekly load reading is about.
+    static let volumeBearing: [MuscleGroup] = [
+        .chest, .back, .shoulders, .arms, .core, .glutes, .quadriceps,
+        .hamstrings, .calves, .fullBody,
+    ]
+
+    /// `volumeBearing` minus 全身 — the list the week can be short of. Nobody
+    /// reads "本周还没练到：全身" as a gap worth filling.
+    static let namedBodyParts: [MuscleGroup] = volumeBearing.filter { $0 != .fullBody }
 }
 
 enum ExerciseEquipment: String, CaseIterable, Identifiable, Hashable {
@@ -544,8 +556,16 @@ enum ExerciseCatalog {
     }
 
     static func exercise(id: String) -> ExerciseDefinition? {
-        all.first { $0.id == id }
+        indexed[id]
     }
+
+    /// The same catalogue keyed by id. `TrainingStats` walks every set log in a
+    /// week on each render, so the linear scan this replaces was the one lookup
+    /// here that ran often enough to be worth indexing.
+    private static let indexed: [String: ExerciseDefinition] = Dictionary(
+        all.map { ($0.id, $0) },
+        uniquingKeysWith: { first, _ in first }
+    )
 
     private static func item(
         _ id: String,

@@ -4,6 +4,10 @@ import SwiftUI
 /// tooltip when a style is tapped.
 struct AIStyleSelector: View {
     @Binding var selection: AIStyle
+    /// Fine scale, for the profile sheet: a tertiary label and three hairline
+    /// chips. Onboarding keeps the full-width pills, where picking a tone is
+    /// the whole step rather than a setting at the foot of a list.
+    var compact = false
 
     @State private var tooltipStyle: AIStyle?
     @State private var tooltipTask: Task<Void, Never>?
@@ -12,8 +16,9 @@ struct AIStyleSelector: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("AI 风格")
-                    .font(Theme.cardTitle)
-                    .foregroundStyle(Theme.mainText)
+                    .font(compact ? Theme.sectionLabel : Theme.cardTitle)
+                    .tracking(compact ? 0.6 : 0)
+                    .foregroundStyle(compact ? Theme.secondaryText : Theme.mainText)
                 Spacer(minLength: 8)
 
                 if let tooltipStyle {
@@ -29,31 +34,39 @@ struct AIStyleSelector: View {
                 }
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: compact ? 7 : 8) {
                 ForEach(AIStyle.allCases) { style in
                     Button {
                         selection = style
                         showTooltip(for: style)
                     } label: {
-                        Text(style.label)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(selection == style ? .white : Theme.secondaryText)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: Theme.tapTarget)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(selection == style ? Theme.primary : Theme.surface)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(
-                                        selection == style ? .clear : Theme.border,
-                                        lineWidth: 1
-                                    )
-                            )
+                        if compact {
+                            FineChip(text: style.label, selected: selection == style)
+                        } else {
+                            Text(style.label)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(
+                                    selection == style ? .white : Theme.secondaryText
+                                )
+                                .frame(maxWidth: .infinity)
+                                .frame(height: Theme.tapTarget)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(selection == style ? Theme.primary : Theme.surface)
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(
+                                            selection == style ? .clear : Theme.border,
+                                            lineWidth: 1
+                                        )
+                                )
+                        }
                     }
                     .buttonStyle(.plain)
                 }
+
+                if compact { Spacer() }
             }
         }
         .animation(.easeInOut(duration: 0.2), value: selection)

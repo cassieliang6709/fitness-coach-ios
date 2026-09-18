@@ -129,12 +129,15 @@ final class WorkoutStore {
             setMemory(id: "mem-\(condition.rawValue)", active: false)
         }
 
-        // Same for equipment: unticking a machine on the checklist has to
-        // retire its memory, or the coach keeps programming 坐姿腿推 for a
-        // store that sent its leg press away.
-        let droppedEquipment = Set(previous.equipment).subtracting(profile.equipment)
-        for name in droppedEquipment {
+        // The gym's equipment is one memory now. Retire the per-item ones an
+        // older build wrote — a store already carrying twenty of them would
+        // otherwise keep them all active forever, including the machines the
+        // user has since unticked.
+        for name in previous.equipment {
             setMemory(id: "mem-equipment-\(name)", active: false)
+        }
+        if profile.equipment.isEmpty {
+            setMemory(id: "mem-equipment", active: false)
         }
 
         for memory in profile.seedMemories {

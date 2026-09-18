@@ -836,6 +836,61 @@ final class WorkoutFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["开始语音"].exists, "the mic must never need a mode switch")
     }
+
+    // MARK: - 本周部位
+
+    /// The week's sets, read back as body parts rather than as a total.
+    ///
+    /// Three sets of 高脚杯深蹲, whose primary groups are 大腿前侧 and 臀. The
+    /// numbers are only right if a set is expanded onto every primary group of
+    /// its exercise and the header still counts it once: both rows read 3
+    /// while the week reads 3 组, not 6. The seven parts the session never
+    /// reached have to be named rather than silently missing.
+    ///
+    /// Stops inside the first movement on purpose. Walking further is what
+    /// `testWalksAllExercisesAndReviewsOnlyLoggedWork` is for, and that one is
+    /// currently killed mid-run on this simulator — a pre-existing failure,
+    /// reproducible on a clean tree, which this test must not inherit.
+    func testWeeklyMuscleSpreadCountsEachPrimaryGroup() {
+        let app = launch(route: "/workout/strength")
+        XCTAssertTrue(app.staticTexts["高脚杯深蹲"].waitForExistence(timeout: 6))
+
+        for set in 1...3 {
+            XCTAssertTrue(app.staticTexts["第 \(set) / 4 组"].waitForExistence(timeout: 8))
+            app.buttons["完成这组"].waitAndTap()
+            XCTAssertTrue(app.staticTexts["休息"].waitForExistence(timeout: 4))
+            app.buttons["跳过"].waitAndTap()
+        }
+
+        app.buttons["结束训练"].waitAndTap()
+        app.buttons["结束并查看复盘"].waitAndTap()
+        XCTAssertTrue(app.staticTexts["今天练到这里"].waitForExistence(timeout: 5))
+        app.buttons["完成"].waitAndTap()
+
+        openMyPlan(app)
+
+        XCTAssertTrue(
+            app.staticTexts["本周部位"].waitForExistence(timeout: 5),
+            "on screen: \(app.staticTexts.allElementsBoundByIndex.map(\.label))"
+        )
+        // 3 sets, counted once — not the 6 the two rows add up to.
+        XCTAssertTrue(app.staticTexts["3 组"].exists)
+        XCTAssertTrue(app.otherElements["臀 3 组"].exists)
+        XCTAssertTrue(app.otherElements["大腿前侧 3 组"].exists)
+        XCTAssertTrue(
+            app.staticTexts["还没练到：胸 · 背 · 肩 · 手臂 · 核心 · 大腿后侧 · 小腿"].exists
+        )
+    }
+
+    /// A week with nothing logged shows no 本周部位 block at all, rather than a
+    /// header over an empty list.
+    func testWeeklyMuscleSpreadStaysHiddenBeforeTheFirstSession() {
+        let app = launch()
+        openMyPlan(app)
+
+        XCTAssertTrue(app.staticTexts["本周训练"].exists)
+        XCTAssertFalse(app.staticTexts["本周部位"].exists)
+    }
 }
 
 private extension XCUIElement {

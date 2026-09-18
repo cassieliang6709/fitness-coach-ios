@@ -49,6 +49,7 @@
 		969EFCB37581CFCC247FF7BD /* StrengthCoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5BAE0DC3EC8704DFEBDBEDD /* StrengthCoachView.swift */; };
 		9E491709BB5135411D3E6491 /* CurrentTaskCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62A936D67F647772F0BAEFC4 /* CurrentTaskCard.swift */; };
 		9E5F9F2D5FE8CB69EAD94F69 /* WeekStripe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FE8EA3349C9A124ACDD19CB /* WeekStripe.swift */; };
+		A1C0FFEE0001MUSCLESTRIPE01 /* MuscleStripe.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0002MUSCLESTRIPE02 /* MuscleStripe.swift */; };
 		A27D4B2E24610CACF07D2A42 /* FitnessCoachApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9005938F3A0D0909538D19A9 /* FitnessCoachApp.swift */; };
 		AA21C6DE461BDCA48F080A14 /* FinalLabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4763813870D6831E3BFED7 /* FinalLabView.swift */; };
 		B409F1A3A4BB7379586A2CFB /* GymPhotoScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C1263DC430C198B2D6D84E /* GymPhotoScanner.swift */; };
@@ -132,6 +133,7 @@
 		5A4763813870D6831E3BFED7 /* FinalLabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinalLabView.swift; sourceTree = "<group>"; };
 		5DB9C0B2EE58D13298C677F7 /* GymVision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GymVision.swift; sourceTree = "<group>"; };
 		5FE8EA3349C9A124ACDD19CB /* WeekStripe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekStripe.swift; sourceTree = "<group>"; };
+		A1C0FFEE0002MUSCLESTRIPE02 /* MuscleStripe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuscleStripe.swift; sourceTree = "<group>"; };
 		62A936D67F647772F0BAEFC4 /* CurrentTaskCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrentTaskCard.swift; sourceTree = "<group>"; };
 		63C385FE695DB0227FB45E8C /* ChatBubble.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatBubble.swift; sourceTree = "<group>"; };
 		70A19FD42D2B1266ED635357 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
@@ -266,6 +268,7 @@
 				86935C950F228D9CF4038BAF /* ReviewSummary.swift */,
 				9C8FCD021EF9F66717BC74D6 /* VoiceToggleButton.swift */,
 				5FE8EA3349C9A124ACDD19CB /* WeekStripe.swift */,
+				A1C0FFEE0002MUSCLESTRIPE02 /* MuscleStripe.swift */,
 				C6873837BE6BB59BC6C4B58C /* WorkoutInputBar.swift */,
 				329D1EF386C07A0F49B5C129 /* WorkoutProgress.swift */,
 			);
@@ -530,6 +533,7 @@
 				E7A6CB466ED4AA9E8D6EDA6E /* VoiceOutput.swift in Sources */,
 				676EA84911B59630F87A5361 /* VoiceToggleButton.swift in Sources */,
 				9E5F9F2D5FE8CB69EAD94F69 /* WeekStripe.swift in Sources */,
+				A1C0FFEE0001MUSCLESTRIPE01 /* MuscleStripe.swift in Sources */,
 				2810E4061AC3F3B1775B47B5 /* WelcomeView.swift in Sources */,
 				707850155AACB74E6BC3B4A7 /* WorkoutInputBar.swift in Sources */,
 				5E85B502E534D65F5B0A08A3 /* WorkoutProgress.swift in Sources */,

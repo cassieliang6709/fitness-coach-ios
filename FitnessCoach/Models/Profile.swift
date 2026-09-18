@@ -196,11 +196,17 @@ struct UserProfile: Hashable {
                 text: condition.memoryText
             )
         }
-        seeds += equipment.map { name in
-            WorkoutMemory(
-                id: "mem-equipment-\(name)",
-                category: .equipment,
-                text: name
+        // One memory, not one per item. The checklist confirms around twenty
+        // stations in a standard 乐刻 room, and twenty memories reading 跑步机,
+        // 椭圆机, 划船机… buried the bad knee and the training goal under a
+        // parts list, and put "20" on the profile badge.
+        if !equipment.isEmpty {
+            seeds.append(
+                WorkoutMemory(
+                    id: "mem-equipment",
+                    category: .equipment,
+                    text: "这家健身房有：" + equipment.joined(separator: "、")
+                )
             )
         }
         return seeds
