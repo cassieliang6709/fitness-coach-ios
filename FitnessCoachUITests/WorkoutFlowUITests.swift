@@ -207,10 +207,13 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["膝盖不适：避免跳跃，深蹲降重量"].exists)
         closeProfile(app)
 
-        // Nothing has been trained yet, so the record is honestly empty.
+        // Nothing has been trained yet, so the record is honestly empty — and
+        // says so by being absent. 连续 0 天 / 累计 0 次 / 0 分钟 used to take a
+        // third of the page to report that nothing had happened.
         openMyPlan(app)
         XCTAssertTrue(app.staticTexts["0 / 4 次"].exists)
-        XCTAssertTrue(app.staticTexts["0 天"].exists)
+        XCTAssertFalse(app.staticTexts["我的记录"].exists)
+        XCTAssertFalse(app.staticTexts["最近训练"].exists)
     }
 
     /// The welcome flow only runs once — a returning user lands on home.

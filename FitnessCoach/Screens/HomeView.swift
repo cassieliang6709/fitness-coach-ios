@@ -933,122 +933,121 @@ private struct HomePlanTab: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.cardSpacing) {
-                if session.canStartWorkout {
-                    todayCard
-                } else {
-                    planStatusCard
-                }
-
-                WeekStripe(stats: stats)
-
-                MetricRow(metrics: stats.tiles)
-
-                if !visibleSessions.isEmpty {
-                    historySection
-                }
+        PageScroll(spacing: 18, bottomPadding: 16) {
+            if session.canStartWorkout {
+                todayCard
+            } else {
+                planStatusCard
             }
-            .padding(.horizontal, Theme.pagePadding)
-            .padding(.bottom, 16)
+
+            WeekStripe(stats: stats)
+
+            recordLine
+
+            if !visibleSessions.isEmpty {
+                historySection
+            }
         }
     }
 
     // MARK: Sections
 
     private var planStatusCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                PlanThumbnail(
-                    symbol: session.isPlanLoading ? "sparkles" : "arrow.clockwise",
-                    size: 56
-                )
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.isPlanLoading ? "正在生成今天的计划" : "还没有可用计划")
-                        .font(Theme.cardTitle)
-                        .foregroundStyle(Theme.mainText)
-                    Text(
-                        session.planError
-                            ?? "AI 会读取你的目标、场地和身体状况，动作只从真实动作库里选择。"
-                    )
-                    .font(Theme.caption)
-                    .foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-
-            if !session.isPlanLoading {
-                GhostButton(title: "重新生成", symbol: "arrow.clockwise") {
-                    Task { await session.syncPlan(generateIfMissing: true) }
-                }
-            }
-        }
-        .card(selected: session.isPlanLoading)
+        FineNotice(
+            text: session.planError
+                ?? (session.isPlanLoading ? "正在生成今天的计划…" : "还没有今天的计划。"),
+            kind: session.planError == nil ? .info : .warning,
+            actionTitle: session.isPlanLoading ? nil : "生成",
+            action: session.isPlanLoading
+                ? nil
+                : { Task { await session.syncPlan(generateIfMissing: true) } }
+        )
     }
 
+    /// 今天's plan, without saying it twice.
+    ///
+    /// The card used to print 热身 6 分钟 · 力量 18 组 · 有氧 15 分钟 as a
+    /// subtitle and then the same three facts again as three rows underneath,
+    /// inside a 2pt orange border. The rows are the content; the subtitle was
+    /// a summary of what you could already see.
     private var todayCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                PlanThumbnail(symbol: session.plan.symbol, size: 56)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("今天")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.primary)
-                    Text(session.plan.title)
-                        .font(Theme.cardTitle)
-                        .foregroundStyle(Theme.mainText)
-                    Text(session.plan.tags.joined(separator: " · "))
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-
-                Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 10) {
+            // 今天 above the name rather than beside it: pushed to the
+            // trailing edge the plan's own title read as a footnote to the word
+            // 今天, which is the least informative thing on the page.
+            VStack(alignment: .leading, spacing: 1) {
+                Text("今天")
+                    .font(Theme.sectionLabel)
+                    .tracking(0.6)
+                    .foregroundStyle(Theme.primary)
+                Text(session.plan.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.mainText)
             }
 
-            VStack(spacing: 8) {
-                ForEach(session.plan.sections) { section in
-                    HStack(spacing: 8) {
-                        Image(systemName: section.kind.symbol)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.primary)
-                            .frame(width: 18)
-
-                        Text(section.kind.title)
-                            .font(Theme.body)
-                            .foregroundStyle(Theme.mainText)
-
-                        Spacer(minLength: 8)
-
-                        Text(section.duration)
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                            .monospacedDigit()
-                    }
+            FineList {
+                ForEach(Array(session.plan.sections.enumerated()), id: \.element.id) {
+                    index, section in
+                    FineRow(
+                        showsDivider: index > 0,
+                        leading: {
+                            Image(systemName: section.kind.symbol)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.primary)
+                        },
+                        title: section.kind.title,
+                        subtitle: nil,
+                        trailing: {
+                            Text(section.duration)
+                                .font(Theme.rowMeta)
+                                .foregroundStyle(Theme.secondaryText)
+                                .monospacedDigit()
+                        }
+                    )
                 }
             }
 
-            HStack(spacing: 8) {
-                GhostButton(title: "查看完整计划", symbol: "list.bullet") {
-                    path.append(.legDay)
+            // Side doors, in the same hairline chips the 我的计划 tab uses for
+            // 动作库 and 抽卡复习. Two filled pills inside a bordered card was
+            // three levels of container for one tap.
+            HStack(spacing: 7) {
+                Button { path.append(.legDay) } label: {
+                    FineChip(text: "看完整计划")
                 }
+                .buttonStyle(.plain)
 
-                GhostButton(title: "换个计划", symbol: "square.grid.2x2", tint: Theme.secondaryText) {
-                    path.append(.plans)
+                Button { path.append(.plans) } label: {
+                    FineChip(text: "换个计划")
                 }
+                .buttonStyle(.plain)
+
+                Spacer()
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    /// 连续打卡 / 累计训练 / 累计时长 were three filled tiles, each with a big
+    /// number, and on a fresh install all three of those numbers were 0 — a
+    /// third of the page spent saying nothing happened yet. One line.
+    @ViewBuilder private var recordLine: some View {
+        if stats.totalSessions > 0 {
+            FineLabel(text: "我的记录") {
+                FineDetail(text: stats.tiles.map { "\($0.value)" }.joined(separator: " · "))
             }
         }
-        .card(selected: true)
     }
 
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionTitle(title: "最近训练", detail: stats.weeklyHeadline)
+        VStack(alignment: .leading, spacing: 6) {
+            FineLabel(text: "最近训练") {
+                FineDetail(text: stats.weeklyHeadline)
+            }
 
-            VStack(spacing: 8) {
-                ForEach(visibleSessions.prefix(3)) { record in
-                    HistoryRow(record: record)
+            FineList {
+                ForEach(Array(visibleSessions.prefix(3).enumerated()), id: \.element.id) {
+                    index, record in
+                    HistoryRow(record: record, showsDivider: index > 0)
                 }
             }
         }
@@ -1079,39 +1078,32 @@ private struct SectionTitle: View {
 
 private struct HistoryRow: View {
     let record: SessionRecord
+    var showsDivider = true
 
     private static let dayFormat: Date.FormatStyle =
         .dateTime.month(.defaultDigits).day(.defaultDigits)
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(
-                systemName: record.completionPercent >= 100
-                    ? "checkmark.circle.fill" : "circle.lefthalf.filled"
-            )
-            .font(.system(size: 15))
-            .foregroundStyle(record.completionPercent >= 100 ? Theme.success : Theme.primary)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(record.planTitle)
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.mainText)
-                Text(record.startedAt.formatted(Self.dayFormat))
-                    .font(.system(size: 12))
+        FineRow(
+            showsDivider: showsDivider,
+            leading: {
+                Image(
+                    systemName: record.completionPercent >= 100
+                        ? "checkmark.circle.fill" : "circle.lefthalf.filled"
+                )
+                .font(.system(size: 14))
+                .foregroundStyle(
+                    record.completionPercent >= 100 ? Theme.success : Theme.primary
+                )
+            },
+            title: record.planTitle,
+            subtitle: record.startedAt.formatted(Self.dayFormat),
+            trailing: {
+                Text("\(record.durationMinutes) 分钟 · \(record.completionPercent)%")
+                    .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondaryText)
+                    .monospacedDigit()
             }
-
-            Spacer(minLength: 8)
-
-            Text("\(record.durationMinutes) 分钟 · \(record.completionPercent)%")
-                .font(Theme.caption)
-                .foregroundStyle(Theme.secondaryText)
-                .monospacedDigit()
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 56)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface)
         )
     }
 }
