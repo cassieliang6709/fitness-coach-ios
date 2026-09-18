@@ -112,7 +112,9 @@ struct StrengthCoachView: View {
                         hidesEmptyHint: true
                     )
                 }
-            } else if !session.usesDemoData, voiceEnabled {
+            }
+
+            if !session.usesDemoData, voiceEnabled, !showsTranscript {
                 // Status only — the transcript would be an empty scroll view,
                 // and `realtime-status` has to stay on screen for the live
                 // handshake check. Muted needs no row: the talk button below
@@ -120,26 +122,21 @@ struct StrengthCoachView: View {
                 RealtimeStatusRow(session: realtime, isMuted: false)
             }
         } bottom: {
-            if session.phase == .strengthComplete {
-                BottomBar {
-                    PrimaryButton(title: "力量部分完成，进入有氧") {
-                        session.enterCardio()
-                        path.replaceLast(with: .cardio)
-                    }
+            // In the bottom slot rather than at the end of the content: the
+            // page's scroll view sits over that space and swallowed the taps,
+            // and this notice is about the microphone directly below it.
+            VStack(spacing: 0) {
+
+                // Live and muted, a failed turn or a refused microphone made no
+                // sound and no message, so it read as the phone being silent.
+                if let issue = voiceIssue {
+                    FineNotice(text: issue, kind: .warning)
+                        .padding(.horizontal, Theme.pagePadding)
+                        .padding(.bottom, 4)
+                        .accessibilityIdentifier("workout-voice-issue")
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if session.usesDemoData {
-                CoachInputBar(thread: session.strength) {
-                    confirmEnd = true
-                }
-            } else {
-                BottomBar {
-                    RealtimeCoachControls(
-                        session: realtime,
-                        draft: $realtimeDraft,
-                        isMuted: !voiceEnabled
-                    )
-                }
+
+                pageControls
             }
         }
         .animation(.easeInOut(duration: 0.25), value: session.phase)
@@ -199,6 +196,42 @@ struct StrengthCoachView: View {
             }
             Button("继续训练", role: .cancel) {}
         }
+    }
+
+    /// The page's own bottom controls, under whatever notice is showing.
+    @ViewBuilder
+    private var pageControls: some View {
+        if session.phase == .strengthComplete {
+            BottomBar {
+                PrimaryButton(title: "力量部分完成，进入有氧") {
+                    session.enterCardio()
+                    path.replaceLast(with: .cardio)
+                }
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if session.usesDemoData {
+            CoachInputBar(thread: session.strength) {
+                confirmEnd = true
+            }
+        } else {
+            BottomBar {
+                RealtimeCoachControls(
+                    session: realtime,
+                    draft: $realtimeDraft,
+                    isMuted: !voiceEnabled
+                )
+            }
+        }
+    }
+
+    /// Whatever the voice path most recently failed at, in one place.
+    private var voiceIssue: String? {
+        if session.usesDemoData { return session.strength.voiceNotice }
+        guard voiceEnabled else { return nil }
+        if let issue = realtime.turnIssue { return issue }
+        if let issue = realtime.microphoneIssue { return issue }
+        if case .failed(let message) = realtime.status { return message }
+        return nil
     }
 
     private func configureRealtime() {

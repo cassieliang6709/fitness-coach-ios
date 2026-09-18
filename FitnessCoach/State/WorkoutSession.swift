@@ -704,8 +704,17 @@ final class WorkoutSession {
         return coachContext(phase: realtimePhase)
     }
 
+    /// What the live coach is told about the user.
+    ///
+    /// The text thread has had the training history through `historyProvider`
+    /// since it existed; the realtime session only ever got the memory chips.
+    /// So the voice coach knew about a knee but not that you pressed 12kg last
+    /// Tuesday, and could only offer advice that would fit anyone.
     var realtimeMemories: [String] {
-        store.activeMemories().map(\.text)
+        let memories = store.activeMemories().map(\.text)
+        let history = store.recentSessionSummaries()
+        guard !history.isEmpty else { return memories }
+        return memories + ["最近训练："] + history
     }
 
     /// Executes a coach action and returns the tool result the model reads next.

@@ -304,14 +304,40 @@ final class WorkoutStore {
 
     /// Compact, factual context for questions such as "上次练得怎么样".
     /// The coach gets only finished sessions; an empty store stays empty.
+    /// What the coach is told about previous sessions.
+    ///
+    /// The loads are the point. Without them the coach can only give generic
+    /// advice — it cannot say "你上次面拉 12kg 做了 15 次，今天试 14"— and a
+    /// training partner who does not remember what you lifted is not much
+    /// better than a recording.
     func recentSessionSummaries(limit: Int = 3) -> [String] {
         recentSessions(limit: max(limit * 2, limit)).filter { !$0.isSamplePlan }.prefix(limit).map {
             session in
             let date = session.startedAt.formatted(
                 .dateTime.year().month(.defaultDigits).day(.defaultDigits))
-            return
+            var line =
                 "\(date)：\(session.planTitle)，\(session.durationMinutes) 分钟，完成度 \(session.completionPercent)%，实际完成 \(session.setLogs.count) 组"
+            let loads = Self.loadSummary(of: session)
+            if !loads.isEmpty { line += "（\(loads)）" }
+            return line
         }
+    }
+
+    /// "哑铃卧推 12kg、坐姿推胸 20kg" — the heaviest set logged per movement,
+    /// capped so a six-movement session does not crowd out the memories that
+    /// share the same prompt budget.
+    private static func loadSummary(of session: SessionRecord) -> String {
+        var heaviest: [String: (name: String, weight: Double)] = [:]
+        for log in session.setLogs {
+            guard let weight = log.weight, weight > 0 else { continue }
+            if let existing = heaviest[log.exerciseID], existing.weight >= weight { continue }
+            heaviest[log.exerciseID] = (log.exerciseName, weight)
+        }
+        return heaviest.values
+            .sorted { $0.weight > $1.weight }
+            .prefix(4)
+            .map { "\($0.name) \(Format.kg($0.weight))" }
+            .joined(separator: "、")
     }
 
     /// Deletes everything. Used by UI tests and the debug reset.

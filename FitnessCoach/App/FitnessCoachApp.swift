@@ -25,6 +25,9 @@ struct FitnessCoachApp: App {
         // test see a different set of exercises in its second session.
         if arguments.contains("-uitest") {
             PlanCache.clear()
+            // Same reason: the voice toggle is UserDefaults too, so a run that
+            // flipped it left the next "fresh" run starting unmuted.
+            UserDefaults.standard.removeObject(forKey: VoiceOutput.key)
         }
 
         let container = WorkoutStore.makeContainer(inMemory: usesDemoStore)

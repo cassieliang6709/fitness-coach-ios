@@ -691,6 +691,9 @@ final class WorkoutFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["第 1 / 4 组"].exists)
     }
 
+    /// The voice is off by default, which made the one thing this app does
+    /// differently absent unless you found the header toggle. The workout screen
+    /// offers it once, where the answer matters, and never asks again.
     // MARK: - Memory persists across launches
 
     func testKneeMemoryPersistsToNextLaunch() {
