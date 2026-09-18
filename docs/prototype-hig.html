@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vance · HIG 原型</title>
+<style>
+/* ── 字号：iOS Dynamic Type, Large（系统默认档）──────────────────
+   Large Title 34/41 · Title1 28/34 · Title2 22/28 · Title3 20/25
+   Headline 17/22 Semibold · Body 17/22 · Callout 16/21
+   Subhead 15/20 · Footnote 13/18 · Caption1 12/16 · Caption2 11/13   */
+:root {
+  --largeTitle: 34px;  --largeTitle-lh: 41px;
+  --title3:     20px;  --title3-lh:     25px;
+  --headline:   17px;  --headline-lh:   22px;
+  --body:       17px;  --body-lh:       22px;
+  --callout:    16px;  --callout-lh:    21px;
+  --subhead:    15px;  --subhead-lh:    20px;
+  --footnote:   13px;  --footnote-lh:   18px;
+  --caption:    12px;  --caption-lh:    16px;
+
+  /* 语义色：对应 iOS 的 label / secondaryLabel / separator /
+     systemGroupedBackground / secondarySystemGroupedBackground */
+  --label:            #000000;
+  --secondaryLabel:   rgba(60,60,67,.60);
+  --tertiaryLabel:    rgba(60,60,67,.30);
+  --separator:        rgba(60,60,67,.29);
+  --groupedBg:        #F2F2F7;
+  --groupedCard:      #FFFFFF;
+  --systemBg:         #FFFFFF;
+  --fill:             rgba(120,120,128,.12);
+  --accent:           #F2560F;   /* 只用于可交互元素 */
+  --green:            #34C759;
+  --radius:           10px;      /* iOS inset grouped 的圆角 */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --label:          #FFFFFF;
+    --secondaryLabel: rgba(235,235,245,.60);
+    --tertiaryLabel:  rgba(235,235,245,.30);
+    --separator:      rgba(84,84,88,.65);
+    --groupedBg:      #000000;
+    --groupedCard:    #1C1C1E;
+    --systemBg:       #000000;
+    --fill:           rgba(120,120,128,.24);
+    --accent:         #FF6B2C;
+  }
+}
+
+* { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+body {
+  margin: 0; padding: 40px 24px 72px;
+  font-family: -apple-system, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+  background: #E9E9EE; color: var(--label);
+}
+@media (prefers-color-scheme: dark) { body { background: #121214; } }
+
+/* ── 说明栏（不是 app 的一部分）─────────────────────────────── */
+.doc { max-width: 1180px; margin: 0 auto 36px; }
+.doc h1 { font: 600 var(--largeTitle)/var(--largeTitle-lh) inherit; margin: 0 0 8px; }
+.doc p  { font: var(--callout)/var(--callout-lh) inherit; color: var(--secondaryLabel); margin: 0 0 6px; max-width: 62ch; }
+.doc code { font-family: ui-monospace, "SF Mono", monospace; font-size: var(--footnote); }
+
+.stage { max-width: 1180px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 40px 32px; align-items: flex-start; }
+.slot { width: 393px; }
+.slot > h2 { font: 600 var(--headline)/var(--headline-lh) inherit; margin: 0 0 4px; }
+.slot > p  { font: var(--footnote)/var(--footnote-lh) inherit; color: var(--secondaryLabel); margin: 0 0 12px; }
+
+/* ── iPhone 画布：393×852 pt (iPhone 16 Pro) ───────────────── */
+.phone {
+  width: 393px; height: 852px; position: relative; overflow: hidden;
+  border-radius: 46px; background: var(--groupedBg);
+  box-shadow: 0 1px 2px rgba(0,0,0,.14), 0 16px 40px rgba(0,0,0,.16);
+  display: flex; flex-direction: column;
+}
+.status {
+  height: 54px; flex: none; display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 0 28px 6px; font: 600 var(--subhead)/1 inherit;
+}
+.status .dyn { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 122px; height: 35px; border-radius: 18px; background: #000; }
+.status .right { display: flex; gap: 5px; align-items: center; color: var(--label); }
+.bars { display: inline-block; width: 17px; height: 11px;
+  background: linear-gradient(to right, currentColor 3px, transparent 3px 5px, currentColor 5px 8px, transparent 8px 10px, currentColor 10px 13px, transparent 13px 15px, currentColor 15px);
+}
+.batt { width: 25px; height: 12px; border: 1px solid currentColor; border-radius: 3.5px; padding: 1.5px; }
+.batt i { display: block; height: 100%; width: 72%; background: currentColor; border-radius: 1.5px; }
+
+/* ── 导航栏：系统 large title，滚动时收成 inline ─────────────── */
+.nav { flex: none; padding: 4px 20px 8px; }
+.nav.inline {
+  height: 44px; display: flex; align-items: center; justify-content: center; position: relative;
+  border-bottom: .5px solid var(--separator);
+  /* scroll edge effect：不是实色垫底，是半透明 + 模糊 */
+  background: color-mix(in srgb, var(--groupedBg) 78%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+.nav.inline .t { font: 600 var(--headline)/1 inherit; }
+.nav.inline .lead, .nav.inline .trail {
+  position: absolute; top: 0; height: 44px; display: flex; align-items: center; gap: 16px;
+  color: var(--accent); font: var(--body)/1 inherit;
+}
+.nav.inline .lead { left: 16px; } .nav.inline .trail { right: 16px; }
+.nav.large .t { font: 700 var(--largeTitle)/var(--largeTitle-lh) inherit; letter-spacing: .37px; }
+.nav.large .row { display: flex; align-items: flex-end; justify-content: space-between; }
+.nav.large .trail { display: flex; gap: 14px; align-items: center; padding-bottom: 6px; }
+
+.body { flex: 1; overflow: hidden; }
+.scroll { height: 100%; overflow-y: auto; padding-bottom: 14px; }
+.scroll::-webkit-scrollbar { display: none; }
+
+/* ── inset grouped list：iOS 设置 app 的那种 ──────────────── */
+.ghdr {
+  font: var(--footnote)/var(--footnote-lh) inherit; color: var(--secondaryLabel);
+  padding: 22px 32px 7px; display: flex; justify-content: space-between; align-items: baseline;
+}
+.ghdr .cap { text-transform: none; }
+.group { margin: 0 20px; background: var(--groupedCard); border-radius: var(--radius); overflow: hidden; }
+.cell {
+  display: flex; align-items: center; gap: 12px; padding: 11px 16px;
+  min-height: 44px; position: relative;
+}
+.cell + .cell::before {
+  content: ""; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: var(--separator);
+}
+.cell.hasIcon + .cell.hasIcon::before { left: 56px; }
+.cell .txt { flex: 1; min-width: 0; }
+.cell .t  { display: block; font: var(--body)/var(--body-lh) inherit; }
+.cell .s  { display: block; font: var(--footnote)/var(--footnote-lh) inherit; color: var(--secondaryLabel); margin-top: 1px; }
+.cell .v  { font: var(--body)/var(--body-lh) inherit; color: var(--secondaryLabel); font-variant-numeric: tabular-nums; }
+.cell .chev { color: var(--tertiaryLabel); font-size: 15px; font-weight: 600; margin-left: 2px; }
+.gfoot { font: var(--footnote)/var(--footnote-lh) inherit; color: var(--secondaryLabel); padding: 7px 32px 0; }
+
+/* 图标：SF Symbols 的位置，填充版，尺寸随 Dynamic Type */
+.icon {
+  width: 29px; height: 29px; border-radius: 7px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; font-size: 15px;
+}
+.icon.plain { background: none; color: var(--accent); width: 28px; }
+.icon.quiet { background: none; color: var(--secondaryLabel); width: 28px; }
+
+/* 勾选：系统多选样式 */
+.tick { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; font-size: 13px; }
+.tick.on  { background: var(--accent); color: #fff; }
+.tick.off { border: 1.5px solid var(--tertiaryLabel); }
+.cell.off .t { color: var(--secondaryLabel); }
+
+/* ── 标签栏：原生 TabView + Liquid Glass ─────────────────── */
+.tabbar {
+  flex: none; height: 83px; padding: 8px 0 22px;
+  display: flex; align-items: flex-start; justify-content: space-around;
+  border-top: .5px solid var(--separator);
+  background: color-mix(in srgb, var(--groupedBg) 72%, transparent);
+  backdrop-filter: saturate(180%) blur(24px);
+}
+.tab { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--secondaryLabel); width: 80px; }
+.tab.on { color: var(--accent); }
+.tab .g { font-size: 23px; line-height: 1; }
+.tab .l { font: 500 10px/13px inherit; }
+.tab .badge { position: absolute; transform: translate(15px,-4px); background: #FF3B30; color:#fff;
+  font: 700 11px/1 inherit; padding: 3px 5px; border-radius: 9px; min-width: 18px; text-align: center; }
+
+/* ── 底部主按钮：safeAreaInset，浮在内容上而不是垫实色 ────── */
+.cta {
+  flex: none; padding: 10px 20px 8px;
+  background: linear-gradient(to top, var(--groupedBg) 46%, transparent);
+}
+.btn {
+  height: 50px; border-radius: 14px; background: var(--accent); color: #fff;
+  font: 600 var(--headline)/50px inherit; text-align: center;
+}
+.btn.quiet { background: var(--fill); color: var(--accent); }
+
+/* ── 内容层：插画卡，用 standard material 不用 Liquid Glass ── */
+.art { margin: 0 20px; background: var(--groupedCard); border-radius: 14px; overflow: hidden; }
+.art img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--groupedCard); }
+.art .cap { padding: 10px 14px 13px; }
+.art .cap .n { font: 600 var(--callout)/var(--callout-lh) inherit; }
+.art .cap .m { font: var(--footnote)/var(--footnote-lh) inherit; color: var(--secondaryLabel); margin-top: 1px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 20px; }
+.grid2 .art { margin: 0; }
+
+/* 训练中：大图 + 文字层级 */
+.focus { padding: 6px 20px 0; }
+.focus .hero { background: var(--groupedCard); border-radius: 14px; padding: 8px; }
+.focus .hero img { display: block; width: 100%; aspect-ratio: 1.15; object-fit: contain; }
+.focus .kick { font: 600 var(--footnote)/var(--footnote-lh) inherit; color: var(--accent); margin: 16px 0 1px; }
+.focus .name { font: 700 var(--title3)/var(--title3-lh) inherit; }
+.focus .meta { font: var(--subhead)/var(--subhead-lh) inherit; color: var(--secondaryLabel); margin-top: 2px; }
+.dots { display: flex; gap: 6px; margin: 14px 0 0; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--tertiaryLabel); }
+.dots i.on { background: var(--accent); }
+.tips { margin: 12px 0 0; padding: 0; list-style: none; }
+.tips li { font: var(--subhead)/var(--subhead-lh) inherit; color: var(--secondaryLabel); padding-left: 16px; position: relative; margin-bottom: 4px; }
+.tips li::before { content: "·"; position: absolute; left: 4px; color: var(--accent); font-weight: 700; }
+
+.week { display: flex; padding: 12px 6px 14px; }
+.week div { flex: 1; text-align: center; }
+.week .d { font: var(--caption)/var(--caption-lh) inherit; color: var(--secondaryLabel); margin-bottom: 6px; }
+.week .o { width: 26px; height: 26px; border-radius: 50%; margin: 0 auto; border: 1.5px solid var(--separator); }
+.week .o.today { border-color: var(--accent); }
+.week .o.done { background: var(--accent); border-color: var(--accent); color: #fff; font-size: 13px; line-height: 23px; }
+
+.annot { font: var(--footnote)/var(--footnote-lh) inherit; color: var(--secondaryLabel); margin: 10px 2px 0; }
+.annot b { color: var(--label); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="doc">
+  <h1>Vance · 按 HIG 重画</h1>
+  <p>五个屏，规范见 <code>docs/design-hig.md</code>。三处改动决定了整体观感：正文 14pt → 17pt（苹果 iOS 默认值）、写死的灰色 → 系统语义色、手写导航和标签栏 → 系统组件加 Liquid Glass。</p>
+  <p>这个页面跟随系统深色模式，切一下看看。插画是 app 里现有的资产，没有换。</p>
+</div>
+
+<div class="stage">
+
+<!-- ══ 1 今天 ══════════════════════════════════════════ -->
+<div class="slot">
+  <h2>今天</h2>
+  <p>大标题导航栏 + inset grouped 列表 + 原生标签栏</p>
+  <div class="phone">
+    <div class="status"><span>9:41</span><div class="dyn"></div><span class="right"><span class="bars"></span><span class="batt"><i></i></span></span></div>
+
+    <div class="nav large">
+      <div class="row">
+        <div class="t">今天</div>
+        <div class="trail">
+          <span style="color:var(--accent);font-size:21px">🔊</span>
+          <span style="position:relative;display:inline-block;line-height:0"><img src="../FitnessCoach/Resources/Assets.xcassets/mascot-point.imageset/mascot-point@2x.png" width="36" alt=""><span style="position:absolute;top:-3px;right:-7px;background:#FF3B30;color:#fff;font:700 11px/1 inherit;padding:3px 5px;border-radius:9px">3</span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="body"><div class="scroll">
+
+      <div class="ghdr"><span>这家健身房</span></div>
+      <div class="group">
+        <div class="cell hasIcon">
+          <span class="icon">🏋️</span>
+          <span class="txt"><span class="t">器材清单</span><span class="s">16 件 · 跑步机、椭圆机、划船机…</span></span>
+          <span class="chev">›</span>
+        </div>
+      </div>
+
+      <div class="ghdr"><span>我的计划</span><span class="cap" style="color:var(--accent)">全部</span></div>
+      <div class="group">
+        <div class="cell hasIcon">
+          <span class="icon">📋</span>
+          <span class="txt"><span class="t">减脂全身日 · 膝盖友好</span><span class="s">6 个动作 · 热身 5 分钟</span></span>
+          <span class="chev">›</span>
+        </div>
+      </div>
+
+      <div class="ghdr"><span>动作推荐</span><span class="cap" style="color:var(--accent)">换一批</span></div>
+      <div class="grid2">
+        <div class="art"><img src="../FitnessCoach/Resources/Assets.xcassets/exercise-seated-cable-row.imageset/exercise-seated-cable-row@2x.png" alt="坐姿绳索划船"><div class="cap"><div class="n">坐姿绳索划船</div><div class="m">3 × 10–15</div></div></div>
+        <div class="art"><img src="../FitnessCoach/Resources/Assets.xcassets/exercise-machine-chest-press.imageset/exercise-machine-chest-press@2x.png" alt="坐姿推胸"><div class="cap"><div class="n">坐姿推胸</div><div class="m">3 × 10–15</div></div></div>
+        <div class="art"><img src="../FitnessCoach/Resources/Assets.xcassets/exercise-face-pull.imageset/exercise-face-pull@2x.png" alt="绳索面拉"><div class="cap"><div class="n">绳索面拉</div><div class="m">3 × 12–15</div></div></div>
+        <div class="art"><img src="../FitnessCoach/Resources/Assets.xcassets/exercise-bird-dog.imageset/exercise-bird-dog@2x.png" alt="鸟狗式"><div class="cap"><div class="n">鸟狗式</div><div class="m">3 × 8 / 侧</div></div></div>
+      </div>
+
+    </div></div>
+
+    <div class="cta"><div class="btn">开练</div></div>
+    <div class="tabbar">
+      <div class="tab on"><span class="g">🔥</span><span class="l">今天</span></div>
+      <div class="tab"><span class="g">📋</span><span class="l">我的计划</span></div>
+    </div>
+  </div>
+  <p class="annot"><b>改了什么</b>：标题 34pt 大标题（原来 28pt 自绘）；行标题 17pt（原来 14pt）；副文案 13pt（原来 11.5pt）；行不再固定 44pt 高；标签栏是系统件，橙色只出现在能点的东西上。</p>
+</div>
+
+<!-- ══ 2 器材清单 ═══════════════════════════════════════ -->
+<div class="slot">
+  <h2>这家有什么</h2>
+  <p>List + Section，一个 Section 一个区域</p>
+  <div class="phone">
+    <div class="status"><span>9:41</span><div class="dyn"></div><span class="right"><span class="bars"></span><span class="batt"><i></i></span></span></div>
+    <div class="nav inline">
+      <span class="lead">‹ 今天</span><span class="t">这家有什么</span><span class="trail">恢复标准</span>
+    </div>
+
+    <div class="body"><div class="scroll">
+      <div class="ghdr"><span>按乐刻标准配置勾好了，点掉这家没有的</span></div>
+
+      <div class="ghdr" style="padding-top:8px"><span>有氧区</span><span>3 / 4</span></div>
+      <div class="group">
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">跑步机</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">椭圆机</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">划船机</span></span></div>
+        <div class="cell off"><span class="tick off"></span><span class="txt"><span class="t">动感单车</span></span><span class="v">没有</span></div>
+      </div>
+
+      <div class="ghdr"><span>自由重量区</span><span>5 / 6</span></div>
+      <div class="group">
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">哑铃</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">杠铃</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">史密斯架</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">深蹲架</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">可调训练凳</span></span></div>
+        <div class="cell off"><span class="tick off"></span><span class="txt"><span class="t">壶铃</span></span><span class="v">没有</span></div>
+      </div>
+
+      <div class="ghdr"><span>固定器械区</span><span>6 / 8</span></div>
+      <div class="group">
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">龙门架</span><span class="s">绳索面拉、绳索下压</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">高位下拉</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">坐姿划船</span></span></div>
+        <div class="cell"><span class="tick on">✓</span><span class="txt"><span class="t">坐姿推胸</span></span></div>
+      </div>
+      <div class="gfoot">点掉一台机器，只会去掉这台机器才能做的动作。</div>
+    </div></div>
+
+    <div class="cta"><div class="btn">保存</div></div>
+  </div>
+  <p class="annot"><b>改了什么</b>：分区从「一条细线 + 小灰字」换成系统的 grouped section，区域之间靠背景色区分而不是靠线；勾选是系统多选样式；底部按钮浮在内容上（渐变过渡），不是实色垫底。</p>
+</div>
+
+<!-- ══ 3 训练中 ═════════════════════════════════════════ -->
+<div class="slot">
+  <h2>训练中</h2>
+  <p>插画占主位，文字按 Title3 / Subhead / Footnote 分级</p>
+  <div class="phone">
+    <div class="status"><span>9:41</span><div class="dyn"></div><span class="right"><span class="bars"></span><span class="batt"><i></i></span></span></div>
+    <div class="nav inline"><span class="lead">结束</span><span class="t">训练中</span><span class="trail">🔊</span></div>
+
+    <div class="body"><div class="scroll">
+      <div class="focus">
+        <div class="hero"><img src="../FitnessCoach/Resources/Assets.xcassets/exercise-face-pull.imageset/exercise-face-pull@2x.png" alt="绳索面拉"></div>
+        <div class="kick">动作 2 / 4</div>
+        <div class="name">绳索面拉</div>
+        <div class="meta">肩 · 背 · 龙门架 · 12–15 次</div>
+        <div class="dots"><i class="on"></i><i class="on"></i><i></i></div>
+        <ul class="tips">
+          <li>绳索设置在脸部高度</li>
+          <li>拉向眉毛两侧并打开双手</li>
+        </ul>
+      </div>
+
+      <div class="ghdr"><span>这组</span></div>
+      <div class="group">
+        <div class="cell"><span class="txt"><span class="t">重量</span><span class="s">上次 15 kg · 3 天前</span></span><span class="v" style="color:var(--accent)">15 kg</span><span class="chev">›</span></div>
+        <div class="cell"><span class="txt"><span class="t">换一个动作</span><span class="s">机器被占了就换</span></span><span class="chev">›</span></div>
+      </div>
+    </div></div>
+
+    <div class="cta">
+      <div style="display:flex;gap:10px">
+        <div class="btn quiet" style="width:110px">休息</div>
+        <div class="btn" style="flex:1">完成这组</div>
+      </div>
+    </div>
+  </div>
+  <p class="annot"><b>改了什么</b>：动作名 20pt Title3（原来和列表标题差不多大）；重量和换动作从散落的小字变成一个 grouped section；两个底部按钮宽度不等，主次分明。</p>
+</div>
+
+<!-- ══ 4 我的计划 ═══════════════════════════════════════ -->
+<div class="slot">
+  <h2>我的计划</h2>
+  <p>一件事说一次</p>
+  <div class="phone">
+    <div class="status"><span>9:41</span><div class="dyn"></div><span class="right"><span class="bars"></span><span class="batt"><i></i></span></span></div>
+    <div class="nav large"><div class="row"><div class="t">我的计划</div></div></div>
+
+    <div class="body"><div class="scroll">
+      <div class="ghdr"><span>今天</span></div>
+      <div class="group">
+        <div class="cell hasIcon"><span class="icon quiet">🔥</span><span class="txt"><span class="t">热身</span></span><span class="v">6 分钟</span></div>
+        <div class="cell hasIcon"><span class="icon quiet">🏋️</span><span class="txt"><span class="t">力量</span></span><span class="v">18 组</span></div>
+        <div class="cell hasIcon"><span class="icon quiet">🏃</span><span class="txt"><span class="t">有氧</span></span><span class="v">15 分钟</span></div>
+      </div>
+      <div class="gfoot">全身减脂 · 徒手循环</div>
+
+      <div class="ghdr" style="padding-top:14px"></div>
+      <div class="group">
+        <div class="cell"><span class="txt"><span class="t" style="color:var(--accent)">看完整计划</span></span></div>
+        <div class="cell"><span class="txt"><span class="t" style="color:var(--accent)">换个计划</span></span></div>
+      </div>
+
+      <div class="ghdr"><span>本周训练</span><span>2 / 5 次</span></div>
+      <div class="group"><div class="week">
+        <div><div class="d">一</div><div class="o done">✓</div></div>
+        <div><div class="d">二</div><div class="o"></div></div>
+        <div><div class="d">三</div><div class="o done">✓</div></div>
+        <div><div class="d">四</div><div class="o"></div></div>
+        <div><div class="d" style="color:var(--accent)">五</div><div class="o today"></div></div>
+        <div><div class="d">六</div><div class="o"></div></div>
+        <div><div class="d">日</div><div class="o"></div></div>
+      </div></div>
+
+      <div class="ghdr"><span>最近训练</span></div>
+      <div class="group">
+        <div class="cell hasIcon"><span class="icon plain" style="color:var(--green)">✓</span><span class="txt"><span class="t">减脂全身日</span><span class="s">9/15</span></span><span class="v">42 分钟</span></div>
+        <div class="cell hasIcon"><span class="icon plain">◐</span><span class="txt"><span class="t">上肢推</span><span class="s">9/13</span></span><span class="v">28 分钟</span></div>
+      </div>
+    </div></div>
+
+    <div class="cta"><div class="btn">开始今天的训练</div></div>
+  </div>
+  <p class="annot"><b>改了什么</b>：三个「0 天 / 0 次 / 0 分钟」大数字格子删掉了；本周七天从灰色实心圆改成空心圈，练过的才填色；完成度不再用百分比，用时长。</p>
+</div>
+
+<!-- ══ 5 抽卡 ═══════════════════════════════════════════ -->
+<div class="slot">
+  <h2>抽卡复习</h2>
+  <p>一张图，两个决定</p>
+  <div class="phone">
+    <div class="status"><span>9:41</span><div class="dyn"></div><span class="right"><span class="bars"></span><span class="batt"><i></i></span></span></div>
+    <div class="nav inline"><span class="lead">‹ 我的计划</span><span class="t">抽卡复习</span><span class="trail" style="color:var(--secondaryLabel);font-size:var(--footnote)">还差 2 个</span></div>
+
+    <div class="body"><div class="scroll" style="display:flex;flex-direction:column">
+      <div style="padding:10px 20px 0;display:flex;gap:7px;flex-wrap:wrap">
+        <span style="font:var(--caption)/var(--caption-lh) inherit;background:var(--fill);padding:5px 10px;border-radius:8px">1 坐姿推胸 ✕</span>
+      </div>
+      <div style="flex:1;display:flex;align-items:center">
+        <div class="focus" style="width:100%">
+          <div class="hero"><img src="../FitnessCoach/Resources/Assets.xcassets/exercise-lat-pulldown.imageset/exercise-lat-pulldown@2x.png" alt="高位下拉"></div>
+          <div class="name" style="margin-top:14px">高位下拉</div>
+          <div class="meta">背 · 龙门架 · 3 × 10–15</div>
+          <ul class="tips">
+            <li>大腿压垫固定身体</li>
+            <li>将握把拉向锁骨，不要拉到颈后</li>
+          </ul>
+        </div>
+      </div>
+    </div></div>
+
+    <div class="cta">
+      <div style="display:flex;gap:10px">
+        <div class="btn quiet" style="width:110px">换一个</div>
+        <div class="btn" style="flex:1">加入</div>
+      </div>
+    </div>
+  </div>
+  <p class="annot"><b>改了什么</b>：这屏改动最小 —— 上一轮已经去掉了橙色边框和四种强调。这里只是把字号提到系统档，标题 20pt，说明 15pt。</p>
+</div>
+
+</div>
+</body>
+</html>
